@@ -5,7 +5,7 @@
       "id": "carplay-map",
       "kind": "tool",
       "title": "CarPlay map \u2192 cluster",
-      "version": "0.3.2",
+      "version": "0.4.0",
       "path": "native/carplay-map",
       "mguHmi": [
         "ID7"

@@ -322,6 +322,25 @@ function snapUsb(a, img, tag) {
     if (remounted) { try { cp.execFileSync('sync'); cp.execFileSync('mount', ['-o', 'remount,ro', st.mp], { stdio: 'pipe', timeout: 10000 }); } catch (e) { log('snap: back to ro failed: ' + (e.message || e)); } }
 }
 
+
+/* ---------------------------------------------------------------- area downscale (ker7123, --scale area) */
+/* Box-average the crop down to the output size first (sharp text at ~0.44x, no aliasing), then the normal
+   path copies it 1:1. Returns { img, crop } for processToYUV / processImage. */
+function areaPrep(img, crop, ow, oh) {
+    const c = clampCrop(crop, img.width, img.height), ch = img.channels, sw = img.width, d = img.data;
+    const out = Buffer.alloc(ow * oh * 4), fx = c.w / ow, fy = c.h / oh;
+    for (let oy = 0; oy < oh; oy++) {
+        const y0 = c.y + Math.floor(oy * fy), y1 = Math.max(y0 + 1, c.y + Math.floor((oy + 1) * fy));
+        for (let ox = 0; ox < ow; ox++) {
+            const x0 = c.x + Math.floor(ox * fx), x1 = Math.max(x0 + 1, c.x + Math.floor((ox + 1) * fx));
+            let r = 0, g = 0, b = 0, n = 0;
+            for (let y = y0; y < y1; y++) { let i = (y * sw + x0) * ch; for (let x = x0; x < x1; x++, i += ch) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } }
+            const o = (oy * ow + ox) * 4; out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+        }
+    }
+    return { img: { width: ow, height: oh, channels: 4, data: out, bgr: img.bgr }, crop: { x: 0, y: 0, w: ow, h: oh } };
+}
+
 /* ---------------------------------------------------------------- vídeo YUV 4:2:0 */
 function clamp8(v) { return v < 0 ? 0 : v > 255 ? 255 : v | 0; }
 function sampleRGB(img, fx, fy, nearest, px) {
@@ -631,9 +650,9 @@ function runOffline(a, outW, outH) {
     log('offline formato: satMeio=' + df.satMap.toFixed(1) + '% navBlue=' + (100 * df.navBlue).toFixed(1) +
         '% células=' + df.cells + '/' + df.ncells + (df.widget ? ' WIDGET' : '') +
         ' -> ' + (df.dashboard ? 'DASHBOARD (espelha)' : 'NÃO-dashboard (hold/esconde)'));
-    let rgba;
-    if (a.mode === 'video') rgba = yuvAtlasToRGBA(processToYUV(img, { outW: outW, outH: outH, crop: a.crop, fit: a.fit, scale: a.scale }), outW, outH);
-    else rgba = processImage(img, { outW: outW, outH: outH, crop: a.crop, fit: a.fit, scale: a.scale }).rgba;
+    let rgba; const pre = a.scale === 'area' ? areaPrep(img, a.crop, outW, outH) : { img: img, crop: a.crop }, sc = a.scale === 'area' ? 'nearest' : a.scale;
+    if (a.mode === 'video') rgba = yuvAtlasToRGBA(processToYUV(pre.img, { outW: outW, outH: outH, crop: pre.crop, fit: a.fit, scale: sc }), outW, outH);
+    else rgba = processImage(pre.img, { outW: outW, outH: outH, crop: pre.crop, fit: a.fit, scale: sc }).rgba;
     fs.writeFileSync(a.save || 'preview.png', encodePNG(rgba, outW, outH));
     log('offline: gravado ' + outW + 'x' + outH + ' -> ' + (a.save || 'preview.png'));
 }
@@ -845,14 +864,16 @@ function main() {
                     log('>> crop ' + mode + ' ' + [crop.x, crop.y, crop.w, crop.h].join(',') +
                         (mode === 'nav' ? ' (clip ETA / show far-ahead)' : ' (keep me-arrow)'));
                 }
+                const pre = a.scale === 'area' ? areaPrep(img, crop, outW, outH) : { img: img, crop: crop };
+                const sc = a.scale === 'area' ? 'nearest' : a.scale;
                 if (a.mode === 'video') {
-                    const atlas = processToYUV(img, { outW: outW, outH: outH, crop: crop, fit: a.fit, scale: a.scale, atlas: atlasBuf });
+                    const atlas = processToYUV(pre.img, { outW: outW, outH: outH, crop: pre.crop, fit: a.fit, scale: sc, atlas: atlasBuf });
                     atlasBuf = atlas;
                     cr.frame(ref, atlas, frames); frames++;
                     saveHold('video', atlas);
                     if (a.save && frames === 1) fs.writeFileSync(a.save, encodePNG(yuvAtlasToRGBA(atlas, outW, outH), outW, outH));
                 } else {
-                    const o = processImage(img, { outW: outW, outH: outH, crop: crop, fit: a.fit, scale: a.scale });
+                    const o = processImage(pre.img, { outW: outW, outH: outH, crop: pre.crop, fit: a.fit, scale: sc });
                     cr.pixels(ref, null, o.rgba); frames++;
                     saveHold('image', o.rgba);
                     if (a.save && frames === 1) fs.writeFileSync(a.save, encodePNG(o.rgba, outW, outH));
