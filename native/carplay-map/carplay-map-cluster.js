@@ -464,11 +464,13 @@ function parseArgs(argv) {
         control: true, ctlSock: '/dev/shm/carplay-map/ctl.sock', requireGuidance: false,
         requireFormat: true, holdLast: true, calibrate: false,
         fmt: { mapX0: 0.10, mapY0: 0.12, mapX1: 0.58, mapY1: 0.88, rX0: 0.645, rY0: 0.06, rX1: 0.985, rY1: 0.95, satTh: 40, tMap: 5, tCells: 7, cellTh: 15, cols: 4, rows: 4, step: 70 },
-        contend: true, once: false, infile: '', save: '', verbose: false };
+        contend: true, once: false, infile: '', save: '', verbose: false, rect: null };
     for (let i = 0; i < argv.length; i++) {
         const k = argv[i];
         if (k === '--socket') a.socket = argv[++i];
         else if (k === '--target') a.target = argv[++i];
+        /* AA test: --rect X,Y,W,H = layer position/size on the target (use with --target panel). W,H rounded down to even. */
+        else if (k === '--rect') { const m = (argv[++i] || '').split(','); a.rect = { x: +m[0] | 0, y: +m[1] | 0, w: (+m[2] >> 1) << 1, h: (+m[3] >> 1) << 1 }; }
         else if (k === '--fps') a.fps = Math.max(0.2, parseFloat(argv[++i]) || 3);
         else if (k === '--crop') { const m = (argv[++i] || '').split(','); a.crop = { x: +m[0], y: +m[1], w: +m[2], h: +m[3] }; }
         else if (k === '--crop-nav') { const m = (argv[++i] || '').split(','); a.cropNav = { x: +m[0], y: +m[1], w: +m[2], h: +m[3] }; }
@@ -530,7 +532,8 @@ function runOffline(a, outW, outH) {
 
 function main() {
     const a = parseArgs(process.argv.slice(2));
-    const [outW, outH] = SIZES[a.target];
+    const outW = a.rect ? a.rect.w : SIZES[a.target][0], outH = a.rect ? a.rect.h : SIZES[a.target][1];
+    const posX = a.rect ? a.rect.x : 0, posY = a.rect ? a.rect.y : 0;
     a.interval = Math.round(1000 / a.fps);
     a.fmtInterval = 350; /* CarPlay na frente mas formato errado: sonda ~3x/s até voltar */
     if (a.infile) { runOffline(a, outW, outH); return; }
@@ -591,8 +594,8 @@ function main() {
     cr.on('refused', (op, ref, why) => log('RECUSADO ' + op + (why ? ': ' + why : '')));
 
     const ref = a.mode === 'video'
-        ? cr.video({ target: a.target, x: 0, y: 0, w: outW, h: outH, vw: outW, vh: outH, fps: Math.max(1, Math.round(a.fps)), contend: a.contend })
-        : cr.image({ target: a.target, x: 0, y: 0, w: outW, h: outH, iw: outW, ih: outH, contend: a.contend, sampling: 'bilinear' });
+        ? cr.video({ target: a.target, x: posX, y: posY, w: outW, h: outH, vw: outW, vh: outH, fps: Math.max(1, Math.round(a.fps)), contend: a.contend })
+        : cr.image({ target: a.target, x: posX, y: posY, w: outW, h: outH, iw: outW, ih: outH, contend: a.contend, sampling: 'bilinear' });
     if (!ref) { console.error(a.mode + ' layer recusado'); process.exit(1); }
     log('alvo ' + a.target + ' ' + outW + 'x' + outH + ' (' + a.mode + '), crop-free ' + [a.crop.x, a.crop.y, a.crop.w, a.crop.h].join(',') +
         ', crop-nav ' + [a.cropNav.x, a.cropNav.y, a.cropNav.w, a.cropNav.h].join(',') +
