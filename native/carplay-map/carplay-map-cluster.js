@@ -271,6 +271,57 @@ function toRGBA(img) {
     return out;
 }
 
+
+/* ---------------------------------------------------------------- AA test: snapshots to a USB stick (ker7123) */
+/* --snap-usb SEC: every SEC seconds, when the centre screen changed, save the full raw capture as PNG to
+   <USB stick>/aa-snaps/. The head unit mounts sticks read-only: the stick (/dev/sd* only) is remounted rw for
+   each write and back to ro right after, with fsync, so pulling the key/stick between writes is safe. --snap-max N caps the count. */
+const snap = { last: 0, sig: null, n: 0, warned: '' };
+function snapSig(img) {
+    const d = img.data, step = 4 * 997; let a = 0, b = 0;
+    for (let i = 0; i < d.length; i += step) { a = (a + d[i] + d[i + 1] + d[i + 2]) | 0; b = (b * 31 + d[i + 1]) | 0; }
+    return a + ':' + b;
+}
+function usbStick() {
+    try {
+        const lines = fs.readFileSync('/proc/mounts', 'utf8').split('\n');
+        for (const l of lines) {
+            const f = l.split(' ');
+            if (f.length > 3 && f[0].indexOf('/dev/sd') === 0 && f[1] !== '/') {
+                return { mp: f[1].replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8))), ro: (',' + f[3] + ',').indexOf(',ro,') >= 0 };
+            }
+        }
+    } catch (e) {}
+    return null;
+}
+function snapUsb(a, img) {
+    if (!a.snapUsb) return;
+    const now = Date.now();
+    if (now - snap.last < a.snapUsb * 1000) return;
+    snap.last = now;
+    const sig = snapSig(img);
+    if (sig === snap.sig) return;                       /* screen did not change: nothing new to keep */
+    const st = usbStick();
+    if (!st) { if (snap.warned !== 'nostick') { log('snap: no USB stick'); snap.warned = 'nostick'; } return; }
+    const cp = require('child_process'), dir = path.join(st.mp, 'aa-snaps');
+    let remounted = false;
+    try {
+        if (st.ro) { cp.execFileSync('mount', ['-o', 'remount,rw', st.mp], { stdio: 'pipe', timeout: 10000 }); remounted = true; }
+        try { fs.mkdirSync(dir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+        const have = fs.readdirSync(dir).filter((n) => /^snap_.*\.png$/.test(n)).length;
+        if (have >= a.snapMax) { if (snap.warned !== 'full') { log('snap: ' + have + ' files on the stick, limit reached'); snap.warned = 'full'; } }
+        else {
+            const ts = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
+            const file = path.join(dir, 'snap_' + ts + '_' + img.width + 'x' + img.height + '.png');
+            const png = encodePNG(toRGBA(img), img.width, img.height);
+            const fd = fs.openSync(file, 'w'); fs.writeSync(fd, png, 0, png.length, 0); fs.fsyncSync(fd); fs.closeSync(fd);
+            snap.sig = sig; snap.n++; snap.warned = '';
+            log('snap: saved ' + file + ' (' + Math.round(png.length / 1024) + ' KB)');
+        }
+    } catch (e) { log('snap: failed: ' + (e.message || e)); }
+    if (remounted) { try { cp.execFileSync('sync'); cp.execFileSync('mount', ['-o', 'remount,ro', st.mp], { stdio: 'pipe', timeout: 10000 }); } catch (e) { log('snap: back to ro failed: ' + (e.message || e)); } }
+}
+
 /* ---------------------------------------------------------------- vídeo YUV 4:2:0 */
 function clamp8(v) { return v < 0 ? 0 : v > 255 ? 255 : v | 0; }
 function sampleRGB(img, fx, fy, nearest, px) {
@@ -504,11 +555,14 @@ function parseArgs(argv) {
         else if (k === '--once') a.once = true;
         else if (k === '--infile') a.infile = argv[++i];
         else if (k === '--save') a.save = argv[++i];
+        else if (k === '--snap-usb') a.snapUsb = +argv[++i];
+        else if (k === '--snap-max') a.snapMax = +argv[++i];
         else if (k === '--verbose') a.verbose = true;
         else if (k === '-h' || k === '--help') { console.log('ver cabeçalho do arquivo'); process.exit(0); }
         else { console.error('opção desconhecida: ' + k); process.exit(2); }
     }
     if (!SIZES[a.target]) { console.error('target inválido'); process.exit(2); }
+    if (!a.snapMax) a.snapMax = 60;
     if (!a.tmp) a.tmp = a.capture === 'png' ? '/dev/shm/carplay_map_cap.png' : '/dev/shm/carplay_map_cap.rgb';
     return a;
 }
@@ -691,6 +745,7 @@ function main() {
                 if (a.once) return endOnce();
                 return setTimeout(tick, 500);
             }
+            snapUsb(a, img);
             /* Format every frame: map Dashboard live; weather/widgets/home → hold last map only. */
             if (a.requireFormat) {
                 const d = detectDashboard(img, a.fmt);
@@ -759,5 +814,5 @@ function main() {
 if (require.main === module) main();
 module.exports = {
     decodePNG, encodePNG, readRaw, processImage, detectDashboard, satPct,
-    isWeatherWidget, navBlueFrac, regionWarmMad, rightCells
+    isWeatherWidget, navBlueFrac, regionWarmMad, rightCells, snapUsb, snapSig
 };

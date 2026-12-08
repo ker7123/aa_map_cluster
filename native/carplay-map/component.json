@@ -1,7 +1,7 @@
 {
   "id": "carplay-map",
   "kind": "tool",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "title": "CarPlay map \u2192 cluster",
   "description": "Reject CarPlay weather/widgets; hold last map. Centered crop (140,220). 0.2.10 mirror path + weather gate.",
   "mguHmi": [
