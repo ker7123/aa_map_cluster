@@ -54,3 +54,14 @@
 - 조사 후보 (카탈로그): CameraProvider 64517 inst 1 (clientAttach: clientType, name, framerate / storePicture / cameraStatus), DasVideo 63368 inst 128 (startVideo(watchdog) / stopVideo / dasVideoState), VideoBuffer 63372, CameraPlayer 63373, ParkCameraPlayer 63375
 - 1단계: 읽기만 하는 점검 (서비스 응답 여부·상태값) → 2단계: 주차 상태에서 영상 요청 시험 (반드시 detach/stop) → 3단계: 계기판 표시
 - 대안: 저속에서 센터 화면의 BMW 주차 카메라 화면을 캡처 (지도와 같은 기술, 주차·저속 전용)
+
+## PDC overlay and gear-based camera (idea, 2026-12)
+
+- Goal: draw our own PDC distance overlay (sectors, green/yellow/red) on the front camera image in the cluster.
+- Candidate signals, notifier-only (no getter), so they need `p.subscribe({name, onReceive})`:
+  - ParkDistanceInformation 13618 inst "1": FrontDistanceNotificationPDC2 (ev 32771), RearDistanceNotificationPDC2 (ev 32772), eventgroup 2.
+  - ParkDistanceInformationProvision 12320 inst "1"/"2": distanceNotificationPDCFront 32769, ...Rear 32770, statusFunctionPDC2 32771, eventgroup 1.
+  - PDCFunctions 12302: statusFunctionActivePDC, drivingTube, flank protection L/R, audibleMessagePDC.
+- Gear: VehicleInformation 5430 StatusReverseGear (32775) / statusGearboxDrive (32776). Speed: SpeedAcceleration 30003 vehicleSpeed (getter 2).
+- Use: low-speed auto camera. Cluster shows front camera + PDC when slow in D, without the stock "Auto" button (stock defaults to rear). R stays on the stock center-screen rear camera.
+- Check: someip-export 1.1.0 listens to these for ~20 s and reports message counts and changes. Run it parked next to a wall, PDC on.

@@ -1,4 +1,4 @@
-// ker-someip-export 1.0.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 1.1.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 1.0.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 1.1.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -151,15 +151,16 @@ mlines.forEach(function (l, i) { if (/a iniciar|starting|cluster-render|gate ON|
 var mirrorTail = mlines.slice(start).filter(function (l) { return /AA gate: is|AA gate: video|gate ON|gate unavailable|getter failed|erro|fail/i.test(l) && !/snap:/.test(l); })
     .slice(-12).map(function (l) { var t = (l.match(/T(\d\d:\d\d:\d\d)/) || [])[1] || ''; return t + ' ' + l.replace(/^\S+\s+/, '').replace('AA gate: ', '').replace('isVideoStreaming', 'stream').replace('videoFocusRequest', 'focus').slice(0, 70); }).join(' / ');
 // 1.0.0: read-only camera service check (camprobe.js, getters only)
-var camRaw = run('node', [path.join(__dirname, 'camprobe.js')], 35000).trim().split('\n').pop() || '';
+var camRaw = run('node', [path.join(__dirname, 'camprobe.js')], 40000).trim().split('\n').pop() || '';
 files.push(['camera-probe.json', Buffer.from(camRaw, 'utf8')]);
-var camSummary = 'CAMERA ';
+var camSummary = 'CAMERA+PDC ';
 try {
     var cj = JSON.parse(camRaw);
     if (cj.error) camSummary += 'error: ' + cj.error;
     else camSummary += Object.keys(cj.services).map(function (k) {
         var v = cj.services[k], vals = Object.keys(v.fields).filter(function (f) { return !/^ERR/.test(v.fields[f]); }).map(function (f) { return f + '=' + v.fields[f].slice(0, 30); });
-        return k + ':' + (v.error ? 'x' : (v.available === true ? 'up' : v.available === false ? 'down' : '?')) + (vals.length ? '(' + vals.slice(0, 3).join(',') + ')' : '');
+        var heard = Object.keys(v.heard || {}).filter(function (f) { return v.heard[f].n; }).map(function (f) { return f.replace(/^(distanceNotification|DistanceNotification)/, '') + ' ' + v.heard[f].n + 'x/' + v.heard[f].changes + 'chg'; });
+        return k + ':' + (v.error ? 'x' : (v.available === true ? 'up' : v.available === false ? 'down' : '?')) + (vals.length ? '(' + vals.slice(0, 3).join(',') + ')' : '') + (heard.length ? '[' + heard.slice(0, 3).join(',') + ']' : '');
     }).join(' ');
 } catch (e) { camSummary += 'unreadable: ' + camRaw.slice(0, 120); }
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
