@@ -294,7 +294,7 @@ function usbStick() {
     } catch (e) {}
     return null;
 }
-function snapUsb(a, img) {
+function snapUsb(a, img, tag) {
     if (!a.snapUsb) return;
     const now = Date.now();
     if (now - snap.last < a.snapUsb * 1000) return;
@@ -312,7 +312,7 @@ function snapUsb(a, img) {
         if (have >= a.snapMax) { if (snap.warned !== 'full') { log('snap: ' + have + ' files on the stick, limit reached'); snap.warned = 'full'; } }
         else {
             const ts = new Date(now).toISOString().replace(/[-:]/g, '').replace(/\..*/, '');
-            const file = path.join(dir, 'snap_' + ts + '_' + img.width + 'x' + img.height + '.png');
+            const file = path.join(dir, 'snap_' + ts + '_' + (tag || 'x') + '_' + img.width + 'x' + img.height + '.png');
             const png = encodePNG(toRGBA(img), img.width, img.height);
             const fd = fs.openSync(file, 'w'); fs.writeSync(fd, png, 0, png.length, 0); fs.fsyncSync(fd); fs.closeSync(fd);
             snap.sig = sig; snap.n++; snap.warned = '';
@@ -452,6 +452,52 @@ function startGate(initialFront, log, onChange) {
     return state;
 }
 
+
+/* ---------------------------------------------------------------- AA gate (ker7123): Android Auto in front? */
+/* AndroidAutoProjectedManager 0xFB73 (64371) inst 128 (car catalogue 2026-12-08): isVideoStreaming (getter 1,
+   notifier 32769 / group 1) = the phone is sending its screen = Android Auto is what the centre display shows;
+   projectedGuidanceActive (getter 2, notifier 32770 / group 2); videoFocusRequest (event 32776 / group 8) logged only.
+   Same contract as startGate: state { front, guidance, ok }, onChange(front, why). */
+function startAaGate(initialFront, log, onChange) {
+    const state = { front: initialFront, guidance: null, ok: false };
+    let someip;
+    try { someip = require(SOMEIP_NODE); } catch (e) {
+        openGateWithoutScreenOwner(state, log, onChange, 'no someip.node: ' + e.message);
+        return state;
+    }
+    const AAPM = {
+        name: 'AndroidAutoProjectedManager', serviceId: 64371, version: { major: 1, minor: 0 },
+        instances: { AndroidAutoProjectedManagerInst1: 128 }, methods: {},
+        fields: {
+            isVideoStreaming: { schema: { t: 'Bool' }, getter: { id: 1 }, event: { id: 32769, groups: [1] } },
+            projectedGuidanceActive: { schema: { t: 'Bool' }, getter: { id: 2 }, event: { id: 32770, groups: [2] } }
+        },
+        events: { videoFocusRequest: { id: 32776, groups: [8], schema: { t: 'Enum', e: { VIDEO_FOCUS_PROJECTED: 0, VIDEO_FOCUS_NATIVE: 1, VIDEO_FOCUS_NATIVE_TRANSIENT: 2, VIDEO_FOCUS_PROJECTED_NO_INPUT_FOCUS: 3 } } } },
+        eventGroups: { fields: { '32769': [1], '32770': [2] }, events: { '32776': [8] } }
+    };
+    const val = (v, k) => (v && typeof v === 'object' && k in v) ? v[k] : v;
+    const setFront = (v, why) => {
+        const f = (v === true || v === 1 || v === 'true');
+        log('AA gate: isVideoStreaming=' + JSON.stringify(v) + ' (' + why + ')');
+        if (f !== state.front) { state.front = f; onChange(f, 'aa ' + why); }
+    };
+    const setGuidance = (v) => {
+        const g = (v === true || v === 1 || v === 'true');
+        if (g !== state.guidance) { state.guidance = g; log('AA gate: projectedGuidanceActive=' + g); onChange(state.front, 'guidance=' + g); }
+    };
+    someip.buildProxy(AAPM, 'AndroidAutoProjectedManagerInst1').then((p) => p.init().then(() => {
+        state.ok = true; log('gate ON: AndroidAutoProjectedManager (isVideoStreaming + projectedGuidanceActive)');
+        p.subscribe({ name: 'isVideoStreaming', onReceive: (v) => setFront(val(v, 'isVideoStreaming'), 'event') });
+        p.subscribe({ name: 'projectedGuidanceActive', onReceive: (v) => setGuidance(val(v, 'projectedGuidanceActive')) });
+        p.subscribe({ name: 'videoFocusRequest', onReceive: (v) => log('AA gate: videoFocusRequest ' + JSON.stringify(v)) });
+        if (p.getValue) {
+            p.getValue('isVideoStreaming').then((v) => setFront(val(v, 'isVideoStreaming'), 'getter')).catch((e) => log('AA gate: getter failed ' + (e && e.message || e)));
+            p.getValue('projectedGuidanceActive').then((v) => setGuidance(val(v, 'projectedGuidanceActive'))).catch(() => {});
+        }
+    })).catch((e) => openGateWithoutScreenOwner(state, log, onChange, e && e.message || e));
+    return state;
+}
+
 /* ---------------------------------------------------------------- socket de controle (o app liga/desliga) */
 function groupGid(name) {
     try { const l = fs.readFileSync('/etc/group', 'utf8').split('\n').find((x) => x.indexOf(name + ':') === 0); if (l) return parseInt(l.split(':')[2], 10) || -1; } catch (e) {}
@@ -531,6 +577,7 @@ function parseArgs(argv) {
         else if (k === '--capture') a.capture = argv[++i];
         else if (k === '--mode') a.mode = argv[++i];
         else if (k === '--no-gate') a.gate = false;
+        else if (k === '--aa-gate') a.aaGate = true;
         else if (k === '--gate-initial') a.gateInitial = argv[++i];
         else if (k === '--wayland') a.wayland = argv[++i];
         else if (k === '--xdg') a.xdg = argv[++i];
@@ -665,7 +712,7 @@ function main() {
     function activeCrop() {
         return (gate.guidance === true) ? a.cropNav : a.crop;
     }
-    const gate = a.gate ? startGate(a.gateInitial !== 'menu', log, (front, o) => {
+    const gate = a.gate ? (a.aaGate ? startAaGate : startGate)(a.gateInitial !== 'menu', log, (front, o) => {
         log('>> screenOwner=' + o + ' -> ' + (front ? 'CarPlay front' : (a.holdLast && hold.has ? 'hold last map' : 'hide')));
         if (hub) hub.status();
     }) : { front: true, guidance: null, ok: false };
@@ -735,6 +782,10 @@ function main() {
         const base = gate.front && (!a.requireGuidance || gate.guidance !== false);
         if (!base) {
             keepOrHide(gate.front ? 'guidance' : 'CarPlay not front');
+            /* snapshots go on while hidden (tagged), so a wrong gate can be seen on the stick */
+            if (a.snapUsb && Date.now() - snap.last >= a.snapUsb * 1000) {
+                return grab(a, (e2, img2) => { if (!e2) snapUsb(a, img2, 'hidden'); setTimeout(tick, 400); });
+            }
             setTimeout(tick, 400); return;
         }
         const t = Date.now();
@@ -745,7 +796,7 @@ function main() {
                 if (a.once) return endOnce();
                 return setTimeout(tick, 500);
             }
-            snapUsb(a, img);
+            snapUsb(a, img, 'shown');
             /* Format every frame: map Dashboard live; weather/widgets/home → hold last map only. */
             if (a.requireFormat) {
                 const d = detectDashboard(img, a.fmt);
