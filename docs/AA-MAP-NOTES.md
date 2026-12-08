@@ -1,0 +1,49 @@
+# Android Auto 지도 → 계기판: 기술 노트 (ker7123, 2026-12-09)
+
+나중에 "아무 계기판에나 넣을 수 있는 독립 지도 앱"을 만들 때 쓰려고 정리한 것.
+지금은 ker7123의 계기판 디자인 전용으로 먼저 만든다.
+
+## 차량 / 환경
+- 2020 BMW G02 X4 M40i, MGU, iDrive 7 MainApp (`/usr/lib/oap-mainapp`), 센터·계기판 모두 1920x720
+- 네이버 지도 (Android Auto). AA의 계기판 전용 지도 영상은 Google Maps만 지원 → 센터 화면 캡처가 유일한 방법
+
+## 방식
+- 캡처: `winston-grabber -s center -n1` (raw BGRA 1920x720). Android Auto 화면도 캡처 차단(HDCP) 없음
+- 출력: cluster-render 레이어. 순정 지도 칸(`map` 1088x480) 또는 계기판 전체(`panel` 1920x720)의 임의 위치(x,y,w,h)
+- 축소: `--scale area` (블록 평균) — 44% 축소에서도 글씨가 깨지지 않음. bilinear는 계단 현상
+- 한 장 처리 후 다음 캡처 (직렬) → 설정 fps보다 느리면 그냥 느려질 뿐 밀리지 않음
+
+## Android Auto가 앞에 있는지 (검증됨, 원본 64장)
+- SOME/IP `AndroidAutoProjectedManager` service 64371 (0xFB73), inst 128, version 1.0
+  - `isVideoStreaming` getter 1 / notifier 32769 (group 1): AA 전체 화면 = true, BMW 화면(메뉴 속 AA 위젯 포함) = false
+  - `projectedGuidanceActive` getter 2 / notifier 32770 (group 2)
+  - `videoFocusRequest` event 32776 (group 8): VIDEO_FOCUS_PROJECTED / NATIVE
+- 구현: `carplay-map-cluster.js`의 `startAaGate` (`--aa-gate`), 관찰만: `--aa-observe`
+
+## 네이버 지도 AA 화면 치수 (센터 화면 픽셀, 2026-12-08 원본)
+- 왼쪽 AA 아이콘 줄: x 0~120 / 지도 영역: **x 127~1272, y 17~703 (1145x686, 비율 1.67)** / 오른쪽 음악 카드: x 1290~1900
+- 지도 안 오버레이 (상태에 따라 위치·크기 변함)
+  - 현재 속도·제한속도·경고 표지판 칸 + 진행 막대: x 약 1062~1245
+  - 길안내 회전 카드: 왼쪽 위 (x 145~583, y 35~245)
+  - 도착 예정 카드: 왼쪽 아래 (x 145~583, y 565~685)
+  - 나침반: x 620~690, y 40~105
+  - 길안내 중 내 차: 지도 오른쪽 아래 쪽 (약 x 930, y 590)
+- 고속도로 분기점·차선 안내 큰 카드: 오른쪽에 크게 뜸 (주행 샘플 필요)
+- 결론: 부분 크롭은 상태마다 잘림이 생김 → **지도 영역 전체를 원본 비율로 축소**하는 것이 가장 안정적
+
+## ker7123 계기판 디자인 (cluster_handoff v4 이후)
+- panel_main(평행사변형) 안 지도 칸: **x 550, y 214, 506x304**, 지도 영역 전체를 44%로 (`--rect 550,214,506,304 --crop 127,17,1145,686 --scale area`)
+
+## 독립 앱으로 만들 때 할 일
+- 표시 영역을 설정값으로: 기본 = 순정 지도 칸(map 1088x480, 계기판 설정 "지도 보기"), 테마가 자기 칸을 알려 주기, 직접 지정
+- 영역 안 조절: 확대/축소(기본 = 전체가 맞는 상태), 상하좌우 이동, 맞춤 방식(전체 보기 / 꽉 채우기), 초기화, 저장
+- iDrive 조절 앱: 기존 carplay_map_toggle(GPL-3.0) 확장
+- 고유 이름 / 새 저장소 (CarPlay 원본 `carplay-map`과 충돌 방지), 원작자 표기 (Brusk-eng/carplay-map-cluster, MPL-2.0)
+- 공개 버전은 AA 화면일 때만 표시 (도로교통법: 운전 중 지리안내 외 영상 표시 금지)
+- HUD: cluster-render `hud` 800x480 가능. 검은색=투명, 작은 글씨 안 읽힘 → 회전 카드나 표지판만 잘라 보내는 게 적합
+
+## 진단 도구
+- `--snap-usb SEC --snap-max N`: 화면이 바뀌었을 때만 센터 화면 원본을 USB `aa-snaps/`에 저장 (파일명에 shown/hidden, aa1/aa0)
+- 차는 USB를 읽기 전용(`/media/<label>`, `/dev/sd*`)으로 연결 → 쓸 때만 `mount -o remount,rw`, 끝나면 ro
+- 지도 앱 로그: `/var/opt/carplay-map/mirror.log` (이 차는 journal에 안 남음)
+- `ker-someip-export`(Store 도구): 설치하면 지도 앱 상태·AA 신호 기록·USB 스냅샷 수를 빨간 글씨로 보여 주고 진단 파일을 USB로 복사
