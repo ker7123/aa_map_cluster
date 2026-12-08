@@ -1,4 +1,4 @@
-// ker-someip-export 0.7.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.8.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.7.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.8.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -175,9 +175,22 @@ mounts.forEach(function (mp) {
     } catch (e) { bad.push(mp + ' (' + (e.code || String(e.message).split('\n')[0]) + ')'); }
     if (wasRo) { try { cp.execFileSync('sync'); } catch (e) {} try { mount(['-o', 'remount,ro', mp]); } catch (e) { bad.push(mp + ' back to ro failed'); } }
 });
+function snapReport() {
+    var parts = [];
+    mounts.forEach(function (mp) {
+        var d = path.join(mp, 'aa-snaps'), names;
+        try { names = fs.readdirSync(d).filter(function (n) { return /^snap_.*\.png$/.test(n); }).sort(); }
+        catch (e) { parts.push('aa-snaps: none on ' + mp); return; }
+        var bytes = 0; names.forEach(function (n) { try { bytes += fs.statSync(path.join(d, n)).size; } catch (e) {} });
+        parts.push('AA SNAPS: ' + names.length + ' files, ' + Math.round(bytes / 1048576) + ' MB' +
+            (names.length ? ', newest: ' + names.slice(-3).join(', ') : ''));
+    });
+    return parts.join('; ');
+}
+var snaps = snapReport();
 if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
 // 0.5.0: success also ends as a "failed" install on purpose, so the Store shows where the files went.
-done('OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +
+done(snaps + ' | OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +
     (haveCatalog ? '' : '; someip-interfaces.json not found') +
     (bad.length ? '; failed: ' + bad.join(', ') : '') +
     (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') +
