@@ -1,14 +1,26 @@
 {
   "id": "ker-someip-export",
   "kind": "tool",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "SOME/IP catalog -> USB",
-  "description": "On install, copies the SOME/IP catalog, Turn View log (if any) and a read-only diagnostics list to mgu-export/ on every USB stick under /media. Reinstall to copy again. Changes nothing on the car.",
-  "mguHmi": ["ID7"],
+  "description": "On install, copies the SOME/IP catalog, Turn View log (if any), a read-only diagnostics list and a names-only listing of HMI resource folders to mgu-export/ on every USB stick under /media. Reinstall to copy again. Changes nothing on the car.",
+  "mguHmi": [
+    "ID7"
+  ],
   "uninstallable": true,
-  "requires": { "mgu-deploy": "0.7.0" },
-  "activate": ["node", "export.js"],
-  "files": [ { "path": "export.js", "mode": "0644" } ],
+  "requires": {
+    "mgu-deploy": "0.7.0"
+  },
+  "activate": [
+    "node",
+    "export.js"
+  ],
+  "files": [
+    {
+      "path": "export.js",
+      "mode": "0644"
+    }
+  ],
   "units": [],
   "restart": []
 }

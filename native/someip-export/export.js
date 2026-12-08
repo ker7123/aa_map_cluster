@@ -1,4 +1,4 @@
-// ker-someip-export 0.2.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.3.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -35,7 +35,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.2.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.3.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -43,6 +43,31 @@ function diagnostics() {
     out.push('installed tools in /var/opt:\n  ' + ls('/var/opt'));
     out.push('files in /etc matching version/build/release:\n  ' + ls('/etc', /version|build|release|variant/i));
     return out.join('\n') + '\n';
+}
+// 0.3.0: names and sizes only (no contents) of the head unit's HMI resource folders, to find stock cluster
+// graphics such as the ACC / driving-assistance view. Depth and entry count are capped.
+var HMI_ROOTS = ['/mnt/dataro/data/hmi', '/mnt/dataro/data/hmi8', '/opt/hmi', '/usr/share/hmi', '/mnt/dataro/data'];
+var LIST_MAX = 60000, LIST_DEPTH = 7;
+function hmiListing() {
+    var lines = [], hits = [], seen = {};
+    var KEY = /acc|cruise|assist|kombi|cluster|driving|dcc|ldm|distance/i;
+    function walk(dir, depth) {
+        if (lines.length >= LIST_MAX || depth > LIST_DEPTH || seen[dir]) return;
+        seen[dir] = true;
+        var names;
+        try { names = fs.readdirSync(dir).sort(); } catch (e) { lines.push(dir + '/  (' + e.code + ')'); return; }
+        names.forEach(function (n) {
+            if (lines.length >= LIST_MAX) return;
+            var p = path.join(dir, n), st;
+            try { st = fs.lstatSync(p); } catch (e) { return; }
+            if (st.isSymbolicLink()) { lines.push(p + ' -> link'); return; }
+            if (st.isDirectory()) { lines.push(p + '/'); walk(p, depth + 1); }
+            else { lines.push(p + '  ' + st.size); if (KEY.test(n)) hits.push(p + '  ' + st.size); }
+        });
+    }
+    HMI_ROOTS.forEach(function (r) { if (exists(r)) walk(r, 0); else lines.push(r + '/  (missing)'); });
+    if (lines.length >= LIST_MAX) lines.push('... cut at ' + LIST_MAX + ' entries');
+    return { all: lines.join('\n') + '\n', hits: hits.join('\n') + '\n' };
 }
 function writeFile(dst, data) {
     var fd = fs.openSync(dst, 'w');
@@ -64,6 +89,9 @@ COPY.forEach(function (c) {
     } catch (e) {}
 });
 files.push(['diagnostics.txt', Buffer.from(diagnostics(), 'utf8')]);
+var hl = hmiListing();
+files.push(['hmi-files.txt', Buffer.from(hl.all, 'utf8')]);
+files.push(['hmi-files-acc-cluster.txt', Buffer.from(hl.hits, 'utf8')]);
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
