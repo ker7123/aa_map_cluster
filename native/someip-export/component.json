@@ -1,0 +1,14 @@
+{
+  "id": "ker-someip-export",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "SOME/IP catalog -> USB",
+  "description": "On install, copies /etc/oap/someip/someip-interfaces.json to every USB stick mounted under /media. Reinstall to copy again. Changes nothing else.",
+  "mguHmi": ["ID7"],
+  "uninstallable": true,
+  "requires": { "mgu-deploy": "0.7.0" },
+  "activate": ["node", "export.js"],
+  "files": [ { "path": "export.js", "mode": "0644" } ],
+  "units": [],
+  "restart": []
+}

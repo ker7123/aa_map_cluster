@@ -31,6 +31,20 @@
         "carplay-map": "0.2.20",
         "app-privacy": "1.0.0"
       }
+    },
+    {
+      "id": "ker-someip-export",
+      "kind": "tool",
+      "title": "SOME/IP catalog -> USB",
+      "version": "0.1.0",
+      "path": "native/someip-export",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "mgu-deploy": "0.7.0"
+      }
     }
   ]
 }
