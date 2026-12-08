@@ -1,4 +1,4 @@
-// ker-someip-export 0.4.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.5.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -21,7 +21,7 @@ function unescapeMount(s) { return s.replace(/\\([0-7]{3})/g, function (m, o) { 
 var STICK_FS = /^(vfat|msdos|exfat|ntfs|ntfs3|fuseblk|fuse\.exfat|fuse\.ntfs)$/;
 var STICK_ROOT = /^\/(media|run\/media|mnt\/usb|mnt\/media|mnt\/umass|fs\/usb|var\/run\/media)/;
 var SYS_FS = /^(proc|sysfs|tmpfs|devtmpfs|devpts|cgroup2?|securityfs|debugfs|tracefs|pstore|mqueue|hugetlbfs|configfs|bpf|autofs|overlay|squashfs|rootfs|fusectl|binfmt_misc|ramfs|nsfs)$/;
-var allMounts = [];
+var allMounts = [], others = [];
 function sticks() {
     var list = [];
     try {
@@ -30,8 +30,9 @@ function sticks() {
             if (f.length < 4) return;
             var mp = unescapeMount(f[1]), type = f[2], ro = (',' + f[3] + ',').indexOf(',ro,') >= 0;
             if (!SYS_FS.test(type)) allMounts.push(f[0] + ' ' + mp + ' ' + type + (ro ? ' ro' : ''));
-            var usbDisk = f[0].indexOf('/dev/sd') === 0 && STICK_FS.test(type);
-            if ((STICK_ROOT.test(mp) || usbDisk) && mp !== '/' && list.indexOf(mp) < 0) list.push(mp);
+            // 0.5.0: only real USB disks (/dev/sd*); other mounts, even under /media, are internal and never written.
+            if (f[0].indexOf('/dev/sd') === 0 && !ro && mp !== '/' && list.indexOf(mp) < 0) list.push(mp);
+            else if (STICK_ROOT.test(mp) && mp !== '/') others.push(mp);
         });
     } catch (e) { allMounts.push('/proc/mounts ' + e.code); }
     return list;
@@ -43,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.4.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.5.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -105,7 +106,24 @@ files.push(['hmi-files-acc-cluster.txt', Buffer.from(hl.hits, 'utf8')]);
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
-if (!mounts.length) done('NO USB STICK FOUND. mounts: ' + mountsSummary(), true);
+// 0.5.0: remove only what earlier versions of this tool wrote to non-USB mounts under the removable roots.
+var OUR_FILES = ['someip-interfaces.json', 'turnview.log', 'turnview.log.1', 'turnview-settings.json', 'os-release.txt',
+    'etc-version.txt', 'etc-sw_version.txt', 'etc-build.txt', 'diagnostics.txt', 'hmi-files.txt', 'hmi-files-acc-cluster.txt'];
+var cleaned = [];
+others.forEach(function (mp) {
+    try {
+        var d = path.join(mp, DIR);
+        if (exists(d) && fs.readFileSync(path.join(d, 'diagnostics.txt'), 'utf8').indexOf('ker-someip-export') === 0) {
+            OUR_FILES.forEach(function (n) { try { fs.unlinkSync(path.join(d, n)); } catch (e) {} });
+            try { fs.rmdirSync(d); } catch (e) {}
+            cleaned.push(d);
+        }
+        var old = path.join(mp, 'someip-interfaces.json'); // 0.1.0 wrote here; remove only if identical to the catalog
+        var cat = files.filter(function (f) { return f[0] === 'someip-interfaces.json'; })[0];
+        if (cat && exists(old) && fs.readFileSync(old).equals(cat[1])) { fs.unlinkSync(old); cleaned.push(old); }
+    } catch (e) {}
+});
+if (!mounts.length) done('NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
 
 var ok = [], bad = [];
 mounts.forEach(function (mp) {
@@ -117,6 +135,8 @@ mounts.forEach(function (mp) {
     } catch (e) { bad.push(mp + ' (' + (e.code || e.message) + ')'); }
 });
 if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
-done('copied ' + files.length + ' files to ' + ok.join(', ') +
+// 0.5.0: success also ends as a "failed" install on purpose, so the Store shows where the files went.
+done('OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +
     (haveCatalog ? '' : '; someip-interfaces.json not found') +
-    (bad.length ? '; failed: ' + bad.join(', ') : ''));
+    (bad.length ? '; failed: ' + bad.join(', ') : '') +
+    (cleaned.length ? '; cleaned ' + cleaned.join(', ') : ''), true);
