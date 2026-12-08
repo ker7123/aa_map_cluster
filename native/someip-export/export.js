@@ -1,4 +1,4 @@
-// ker-someip-export 0.9.1: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.9.2: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.9.1, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.9.2, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -145,7 +145,11 @@ var mirrorFile = ''; try { mirrorFile = fs.readFileSync('/var/opt/carplay-map/mi
 if (mirrorFile) { files.push(['carplay-map-mirror.log', Buffer.from(mirrorFile, 'utf8')]); mirrorLog = mirrorFile; }
 files.push(['carplay-map-journal.txt', Buffer.from(mirrorLog, 'utf8')]);
 files.push(['cluster-render-journal.txt', Buffer.from(run('journalctl', ['-u', 'cluster-render.service', '-n', '200', '--no-pager', '-o', 'short-iso']), 'utf8')]);
-var mirrorTail = mirrorLog.trim().split('\n').filter(function (l) { return /AA|gate|>>|erro|fail|snap/i.test(l); }).slice(-5).map(function (l) { return l.replace(/^\S+\s+/, '').slice(0, 140); }).join(' / ');
+// 0.9.2: the Android Auto signal's history since the last start (time HH:MM:SS + value), not the snapshots
+var mlines = mirrorLog.trim().split('\n'), start = 0;
+mlines.forEach(function (l, i) { if (/a iniciar|starting|cluster-render|gate ON|gate unavailable/i.test(l) && /gate ON|gate unavailable/.test(l)) start = i; });
+var mirrorTail = mlines.slice(start).filter(function (l) { return /AA gate: is|AA gate: video|gate ON|gate unavailable|getter failed|erro|fail/i.test(l) && !/snap:/.test(l); })
+    .slice(-12).map(function (l) { var t = (l.match(/T(\d\d:\d\d:\d\d)/) || [])[1] || ''; return t + ' ' + l.replace(/^\S+\s+/, '').replace('AA gate: ', '').replace('isVideoStreaming', 'stream').replace('videoFocusRequest', 'focus').slice(0, 70); }).join(' / ');
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
