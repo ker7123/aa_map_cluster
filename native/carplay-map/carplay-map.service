@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 — produtor "CarPlay no cluster" (idrive7 / BMW G20)
 [Unit]
-Description=carplay-map (AA 0.3.0): Android Auto map 1:1 into the theme panel_main box (360,130 884x470) while Android Auto is in front
+Description=carplay-map (AA 0.3.0): Android Auto map 1:1 into the theme panel_main box (360,130 884x470) (0.3.1: always shown; Android Auto signal observed only)
 RequiresMountsFor=/var/opt
 # O produtor conecta no socket do cluster-render (que o ativa por socket) e usa o
 # compositor winston (captura) e o vsomeipd (gate do CarPlay). Ordena depois deles;
@@ -17,7 +17,7 @@ Environment=WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/wayland PATH=/usr/bin
 # --gate-initial menu: no boot (sem CarPlay na frente) nao espelha nada ate o
 # CarPlay vir para a frente (evento PROJECTED). Video YUV; fps 7 near cluster-render budget.
 # 1088x480 1:1. x=140 centers Dashboard map pane; y=220 keeps me-arrow on-screen.
-ExecStart=/usr/bin/node /var/opt/carplay-map/current/carplay-map-cluster.js --fps 8 --aa-gate --gate-initial front --no-require-format --no-hold-last --target panel --rect 360,130,884,470 --fit fill --crop 245,185,884,470 --crop-nav 245,185,884,470 --scale nearest --snap-usb 10 --snap-max 60
+ExecStart=/usr/bin/node /var/opt/carplay-map/current/carplay-map-cluster.js --fps 8 --no-gate --aa-observe --no-require-format --no-hold-last --target panel --rect 360,130,884,470 --fit fill --crop 245,185,884,470 --crop-nav 245,185,884,470 --scale nearest --snap-usb 10 --snap-max 150
 Restart=on-failure
 # No boot o cluster-render/winston podem ainda nao estar prontos; 5 s mantem as
 # retentativas longe do limite de start do systemd.

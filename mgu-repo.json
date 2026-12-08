@@ -5,7 +5,7 @@
       "id": "carplay-map",
       "kind": "tool",
       "title": "CarPlay map \u2192 cluster",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "path": "native/carplay-map",
       "mguHmi": [
         "ID7"
@@ -36,7 +36,7 @@
       "id": "ker-someip-export",
       "kind": "tool",
       "title": "SOME/IP catalog -> USB",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "path": "native/someip-export",
       "mguHmi": [
         "ID7"

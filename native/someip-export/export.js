@@ -1,4 +1,4 @@
-// ker-someip-export 0.9.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.9.1: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.9.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.9.1, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -141,9 +141,11 @@ files = files.concat(treeFiles('/mnt/dataro/data/hmi/bmw/id7/widgetasset/sichtab
 function run(cmd, args) { try { return String(cp.execFileSync(cmd, args, { stdio: 'pipe', timeout: 15000 })); } catch (e) { return String((e.stdout || '') + (e.stderr || '') || e.message); } }
 var mirrorState = run('systemctl', ['is-active', 'carplay-map.service']).trim();
 var mirrorLog = run('journalctl', ['-u', 'carplay-map.service', '-n', '400', '--no-pager', '-o', 'short-iso']);
+var mirrorFile = ''; try { mirrorFile = fs.readFileSync('/var/opt/carplay-map/mirror.log', 'utf8'); } catch (e) {}
+if (mirrorFile) { files.push(['carplay-map-mirror.log', Buffer.from(mirrorFile, 'utf8')]); mirrorLog = mirrorFile; }
 files.push(['carplay-map-journal.txt', Buffer.from(mirrorLog, 'utf8')]);
 files.push(['cluster-render-journal.txt', Buffer.from(run('journalctl', ['-u', 'cluster-render.service', '-n', '200', '--no-pager', '-o', 'short-iso']), 'utf8')]);
-var mirrorTail = mirrorLog.trim().split('\n').slice(-4).map(function (l) { return l.replace(/^\S+\s+\S+\s+/, '').slice(0, 160); }).join(' / ');
+var mirrorTail = mirrorLog.trim().split('\n').filter(function (l) { return /AA|gate|>>|erro|fail|snap/i.test(l); }).slice(-5).map(function (l) { return l.replace(/^\S+\s+/, '').slice(0, 140); }).join(' / ');
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));

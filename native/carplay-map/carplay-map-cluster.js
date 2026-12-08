@@ -578,6 +578,7 @@ function parseArgs(argv) {
         else if (k === '--mode') a.mode = argv[++i];
         else if (k === '--no-gate') a.gate = false;
         else if (k === '--aa-gate') a.aaGate = true;
+        else if (k === '--aa-observe') a.aaObserve = true;
         else if (k === '--gate-initial') a.gateInitial = argv[++i];
         else if (k === '--wayland') a.wayland = argv[++i];
         else if (k === '--xdg') a.xdg = argv[++i];
@@ -614,7 +615,13 @@ function parseArgs(argv) {
     return a;
 }
 
-function log(s) { console.log(new Date().toISOString() + ' ' + s); }
+const LOG_FILE = '/var/opt/carplay-map/mirror.log';
+function log(s) {
+    const line = new Date().toISOString() + ' ' + s;
+    console.log(line);
+    try { if (fs.statSync(LOG_FILE).size > 262144) fs.renameSync(LOG_FILE, LOG_FILE + '.1'); } catch (e) {}
+    try { fs.appendFileSync(LOG_FILE, line + '\n'); } catch (e) {}
+}
 
 function runOffline(a, outW, outH) {
     const buf = fs.readFileSync(a.infile);
@@ -716,6 +723,8 @@ function main() {
         log('>> screenOwner=' + o + ' -> ' + (front ? 'CarPlay front' : (a.holdLast && hold.has ? 'hold last map' : 'hide')));
         if (hub) hub.status();
     }) : { front: true, guidance: null, ok: false };
+    /* --aa-observe: the Android Auto signal is only watched (log + snapshot names), the map is never hidden by it */
+    const aaObs = a.aaObserve ? startAaGate(true, log, (front, o) => log('>> AA observe: front=' + front + ' (' + o + ')')) : null;
     let fmtState = null; /* null = ainda não capturou; true = Dashboard; false = outro formato */
     function ctlStatus() {
         const fmtOk = !a.requireFormat || fmtState === true;
@@ -796,7 +805,7 @@ function main() {
                 if (a.once) return endOnce();
                 return setTimeout(tick, 500);
             }
-            snapUsb(a, img, 'shown');
+            snapUsb(a, img, 'shown' + (aaObs ? '_aa' + (aaObs.front ? 1 : 0) + (aaObs.ok ? '' : 'x') : ''));
             /* Format every frame: map Dashboard live; weather/widgets/home → hold last map only. */
             if (a.requireFormat) {
                 const d = detectDashboard(img, a.fmt);
