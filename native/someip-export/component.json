@@ -1,9 +1,9 @@
 {
   "id": "ker-someip-export",
   "kind": "tool",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "title": "SOME/IP catalog -> USB",
-  "description": "Run-once report tool. Copies the SOME/IP catalog, Turn View log (if any), read-only diagnostics and a names-only HMI file listing to mgu-export/ on the plugged-in USB disk (the head unit mounts sticks read-only, so the stick is remounted read-write for the copy and back to read-only). Always ends with a message in red that says what happened (that is on purpose; nothing stays installed). Changes nothing on the car.",
+  "description": "Run-once report tool. Copies the SOME/IP catalog, Turn View log (if any), read-only diagnostics and a names-only HMI file listing, the Turn View app log and a copy of the stock assisted-driving view assets (personal study) to mgu-export/ on the plugged-in USB disk (the head unit mounts sticks read-only, so the stick is remounted read-write for the copy and back to read-only). Always ends with a message in red that says what happened (that is on purpose; nothing stays installed). Changes nothing on the car.",
   "mguHmi": [
     "ID7"
   ],

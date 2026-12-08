@@ -1,4 +1,4 @@
-// ker-someip-export 0.6.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.7.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.6.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.7.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -78,6 +78,36 @@ function hmiListing() {
     if (lines.length >= LIST_MAX) lines.push('... cut at ' + LIST_MAX + ' entries');
     return { all: lines.join('\n') + '\n', hits: hits.join('\n') + '\n' };
 }
+// 0.7.0: (a) the Turn View app's own log (camera ask details), found by name under the app data roots;
+// (b) a copy of the stock assisted-driving view assets (ACC bars, distance carpet, lead car...) for personal study.
+function findFiles(roots, names, maxDepth) {
+    var out = [];
+    function walk(dir, depth) {
+        if (depth > maxDepth || out.length > 20) return;
+        var list; try { list = fs.readdirSync(dir); } catch (e) { return; }
+        list.forEach(function (n) {
+            var p = path.join(dir, n), st; try { st = fs.lstatSync(p); } catch (e) { return; }
+            if (st.isDirectory()) walk(p, depth + 1);
+            else if (st.isFile() && names.indexOf(n) >= 0 && st.size <= MAX) out.push(p);
+        });
+    }
+    roots.forEach(function (r) { walk(r, 0); });
+    return out;
+}
+function treeFiles(root, prefix) {
+    var out = [];
+    function walk(dir, rel) {
+        var list; try { list = fs.readdirSync(dir).sort(); } catch (e) { return; }
+        list.forEach(function (n) {
+            var p = path.join(dir, n), st; try { st = fs.lstatSync(p); } catch (e) { return; }
+            if (st.isDirectory()) walk(p, rel + n + '/');
+            else if (st.isFile() && st.size <= MAX) out.push([prefix + rel + n, fs.readFileSync(p)]);
+        });
+    }
+    walk(root, '');
+    return out;
+}
+function mkdirs(d) { if (exists(d)) return; mkdirs(path.dirname(d)); fs.mkdirSync(d); }
 function writeFile(dst, data) {
     var fd = fs.openSync(dst, 'w');
     fs.writeSync(fd, data, 0, data.length, 0);
@@ -103,6 +133,10 @@ files.push(['diagnostics.txt', Buffer.from(diagnostics(), 'utf8')]);
 var hl = hmiListing();
 files.push(['hmi-files.txt', Buffer.from(hl.all, 'utf8')]);
 files.push(['hmi-files-acc-cluster.txt', Buffer.from(hl.hits, 'utf8')]);
+findFiles(['/var/opt/public', '/var/opt/personal'], ['turnview.log', 'camreq.json'], 7).forEach(function (p, i) {
+    try { files.push(['turnview-app-' + i + '-' + path.basename(p), fs.readFileSync(p)]); } catch (e) {}
+});
+files = files.concat(treeFiles('/mnt/dataro/data/hmi/bmw/id7/widgetasset/sichtabsicht', 'sichtabsicht/'));
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
@@ -136,7 +170,7 @@ mounts.forEach(function (mp) {
     try {
         if (wasRo) { mount(['-o', 'remount,rw', mp]); remounted.push(mp); }
         try { fs.mkdirSync(dir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        files.forEach(function (f) { writeFile(path.join(dir, f[0]), f[1]); });
+        files.forEach(function (f) { var dst = path.join(dir, f[0]); mkdirs(path.dirname(dst)); writeFile(dst, f[1]); });
         ok.push(dir);
     } catch (e) { bad.push(mp + ' (' + (e.code || String(e.message).split('\n')[0]) + ')'); }
     if (wasRo) { try { cp.execFileSync('sync'); } catch (e) {} try { mount(['-o', 'remount,ro', mp]); } catch (e) { bad.push(mp + ' back to ro failed'); } }
