@@ -1,4 +1,4 @@
-// ker-someip-export 0.3.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.4.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path');
@@ -16,16 +16,24 @@ var COPY = [
 var MAX = 20 * 1024 * 1024;
 
 function unescapeMount(s) { return s.replace(/\\([0-7]{3})/g, function (m, o) { return String.fromCharCode(parseInt(o, 8)); }); }
+// 0.4.0: a stick is a mount under the usual removable roots, or a FAT/exFAT/NTFS filesystem on a USB disk (/dev/sd*).
+// eMMC system partitions (/dev/mmcblk*, dm-*, ubi) are never written to.
+var STICK_FS = /^(vfat|msdos|exfat|ntfs|ntfs3|fuseblk|fuse\.exfat|fuse\.ntfs)$/;
+var STICK_ROOT = /^\/(media|run\/media|mnt\/usb|mnt\/media|mnt\/umass|fs\/usb|var\/run\/media)/;
+var SYS_FS = /^(proc|sysfs|tmpfs|devtmpfs|devpts|cgroup2?|securityfs|debugfs|tracefs|pstore|mqueue|hugetlbfs|configfs|bpf|autofs|overlay|squashfs|rootfs|fusectl|binfmt_misc|ramfs|nsfs)$/;
+var allMounts = [];
 function sticks() {
     var list = [];
     try {
         fs.readFileSync('/proc/mounts', 'utf8').split('\n').forEach(function (l) {
             var f = l.split(' ');
             if (f.length < 4) return;
-            var mp = unescapeMount(f[1]);
-            if (mp.indexOf('/media/') === 0 && list.indexOf(mp) < 0) list.push(mp);
+            var mp = unescapeMount(f[1]), type = f[2], ro = (',' + f[3] + ',').indexOf(',ro,') >= 0;
+            if (!SYS_FS.test(type)) allMounts.push(f[0] + ' ' + mp + ' ' + type + (ro ? ' ro' : ''));
+            var usbDisk = f[0].indexOf('/dev/sd') === 0 && STICK_FS.test(type);
+            if ((STICK_ROOT.test(mp) || usbDisk) && mp !== '/' && list.indexOf(mp) < 0) list.push(mp);
         });
-    } catch (e) {}
+    } catch (e) { allMounts.push('/proc/mounts ' + e.code); }
     return list;
 }
 function exists(p) { try { fs.statSync(p); return true; } catch (e) { return false; } }
@@ -35,7 +43,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.3.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.4.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -76,10 +84,12 @@ function writeFile(dst, data) {
     fs.closeSync(fd);
     if (fs.statSync(dst).size !== data.length) throw new Error('size mismatch');
 }
-function done(status) {
+function done(status, failed) {
     console.log(JSON.stringify({ status: status }));
-    process.exit(0); // never fail the install; the status line says what happened
+    if (failed) console.log(status);
+    process.exit(failed ? 1 : 0); // on failure the Store shows this text in red and installs nothing
 }
+function mountsSummary() { var t = allMounts.join('; '); return t.length > 700 ? t.slice(0, 700) + ' ...' : t; }
 
 var files = [];
 COPY.forEach(function (c) {
@@ -95,7 +105,7 @@ files.push(['hmi-files-acc-cluster.txt', Buffer.from(hl.hits, 'utf8')]);
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
-if (!mounts.length) done('no USB stick mounted under /media - plug one in and reinstall');
+if (!mounts.length) done('NO USB STICK FOUND. mounts: ' + mountsSummary(), true);
 
 var ok = [], bad = [];
 mounts.forEach(function (mp) {
@@ -106,6 +116,7 @@ mounts.forEach(function (mp) {
         ok.push(dir);
     } catch (e) { bad.push(mp + ' (' + (e.code || e.message) + ')'); }
 });
-done((ok.length ? 'copied ' + files.length + ' files to ' + ok.join(', ') : 'copy failed') +
+if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
+done('copied ' + files.length + ' files to ' + ok.join(', ') +
     (haveCatalog ? '' : '; someip-interfaces.json not found') +
     (bad.length ? '; failed: ' + bad.join(', ') : ''));
