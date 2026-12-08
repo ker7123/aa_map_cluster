@@ -36,7 +36,7 @@
       "id": "ker-someip-export",
       "kind": "tool",
       "title": "SOME/IP catalog -> USB",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "path": "native/someip-export",
       "mguHmi": [
         "ID7"

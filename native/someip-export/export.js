@@ -1,9 +1,19 @@
-// ker-someip-export: copies the head unit's SOME/IP catalog to plugged-in USB sticks.
-// Runs once per install as the Store's "activate" hook (root, Node 8). Read-only on the car side.
+// ker-someip-export 0.2.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path');
-var SRC = '/etc/oap/someip/someip-interfaces.json';
-var OUT = 'someip-interfaces.json';
+var DIR = 'mgu-export';
+var COPY = [
+    ['/etc/oap/someip/someip-interfaces.json', 'someip-interfaces.json'],
+    ['/var/opt/iteriodev-turnview/turnview.log', 'turnview.log'],
+    ['/var/opt/iteriodev-turnview/turnview.log.1', 'turnview.log.1'],
+    ['/var/opt/iteriodev-turnview/settings.json', 'turnview-settings.json'],
+    ['/etc/os-release', 'os-release.txt'],
+    ['/etc/version', 'etc-version.txt'],
+    ['/etc/sw_version', 'etc-sw_version.txt'],
+    ['/etc/build', 'etc-build.txt']
+];
+var MAX = 20 * 1024 * 1024;
 
 function unescapeMount(s) { return s.replace(/\\([0-7]{3})/g, function (m, o) { return String.fromCharCode(parseInt(o, 8)); }); }
 function sticks() {
@@ -18,29 +28,56 @@ function sticks() {
     } catch (e) {}
     return list;
 }
+function exists(p) { try { fs.statSync(p); return true; } catch (e) { return false; } }
+function ls(dir, re) {
+    try { return fs.readdirSync(dir).filter(function (n) { return !re || re.test(n); }).sort().join('\n  '); }
+    catch (e) { return '(' + e.code + ')'; }
+}
+function diagnostics() {
+    var out = [];
+    out.push('ker-someip-export 0.2.0, ' + new Date().toISOString());
+    out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
+    out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
+    out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
+    out.push('programs in /usr/bin matching camera/avb/video:\n  ' + ls('/usr/bin', /cam|avb|video|winston|grab/i));
+    out.push('installed tools in /var/opt:\n  ' + ls('/var/opt'));
+    out.push('files in /etc matching version/build/release:\n  ' + ls('/etc', /version|build|release|variant/i));
+    return out.join('\n') + '\n';
+}
+function writeFile(dst, data) {
+    var fd = fs.openSync(dst, 'w');
+    fs.writeSync(fd, data, 0, data.length, 0);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    if (fs.statSync(dst).size !== data.length) throw new Error('size mismatch');
+}
 function done(status) {
     console.log(JSON.stringify({ status: status }));
     process.exit(0); // never fail the install; the status line says what happened
 }
 
-var data;
-try { data = fs.readFileSync(SRC); }
-catch (e) { done('source missing: ' + SRC + ' (' + e.code + ')'); }
+var files = [];
+COPY.forEach(function (c) {
+    try {
+        if (fs.statSync(c[0]).size > MAX) return;
+        files.push([c[1], fs.readFileSync(c[0])]);
+    } catch (e) {}
+});
+files.push(['diagnostics.txt', Buffer.from(diagnostics(), 'utf8')]);
+var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
-console.log('catalog ' + SRC + ': ' + data.length + ' bytes; sticks: ' + (mounts.join(', ') || 'none'));
+console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
 if (!mounts.length) done('no USB stick mounted under /media - plug one in and reinstall');
 
 var ok = [], bad = [];
 mounts.forEach(function (mp) {
-    var dst = path.join(mp, OUT);
+    var dir = path.join(mp, DIR);
     try {
-        var fd = fs.openSync(dst, 'w');
-        fs.writeSync(fd, data, 0, data.length, 0);
-        fs.fsyncSync(fd);
-        fs.closeSync(fd);
-        if (fs.statSync(dst).size !== data.length) throw new Error('size mismatch');
-        ok.push(dst);
+        try { fs.mkdirSync(dir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+        files.forEach(function (f) { writeFile(path.join(dir, f[0]), f[1]); });
+        ok.push(dir);
     } catch (e) { bad.push(mp + ' (' + (e.code || e.message) + ')'); }
 });
-done((ok.length ? 'copied ' + data.length + ' bytes to ' + ok.join(', ') : 'copy failed') +
+done((ok.length ? 'copied ' + files.length + ' files to ' + ok.join(', ') : 'copy failed') +
+    (haveCatalog ? '' : '; someip-interfaces.json not found') +
     (bad.length ? '; failed: ' + bad.join(', ') : ''));

@@ -1,9 +1,9 @@
 {
   "id": "ker-someip-export",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "SOME/IP catalog -> USB",
-  "description": "On install, copies /etc/oap/someip/someip-interfaces.json to every USB stick mounted under /media. Reinstall to copy again. Changes nothing else.",
+  "description": "On install, copies the SOME/IP catalog, Turn View log (if any) and a read-only diagnostics list to mgu-export/ on every USB stick under /media. Reinstall to copy again. Changes nothing on the car.",
   "mguHmi": ["ID7"],
   "uninstallable": true,
   "requires": { "mgu-deploy": "0.7.0" },
