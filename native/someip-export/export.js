@@ -1,4 +1,4 @@
-// ker-someip-export 0.8.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.9.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.8.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.9.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -137,6 +137,13 @@ findFiles(['/var/opt/public', '/var/opt/personal'], ['turnview.log', 'camreq.jso
     try { files.push(['turnview-app-' + i + '-' + path.basename(p), fs.readFileSync(p)]); } catch (e) {}
 });
 files = files.concat(treeFiles('/mnt/dataro/data/hmi/bmw/id7/widgetasset/sichtabsicht', 'sichtabsicht/'));
+// 0.9.0: the AA mirror's own state and log (read-only: systemctl is-active / journalctl)
+function run(cmd, args) { try { return String(cp.execFileSync(cmd, args, { stdio: 'pipe', timeout: 15000 })); } catch (e) { return String((e.stdout || '') + (e.stderr || '') || e.message); } }
+var mirrorState = run('systemctl', ['is-active', 'carplay-map.service']).trim();
+var mirrorLog = run('journalctl', ['-u', 'carplay-map.service', '-n', '400', '--no-pager', '-o', 'short-iso']);
+files.push(['carplay-map-journal.txt', Buffer.from(mirrorLog, 'utf8')]);
+files.push(['cluster-render-journal.txt', Buffer.from(run('journalctl', ['-u', 'cluster-render.service', '-n', '200', '--no-pager', '-o', 'short-iso']), 'utf8')]);
+var mirrorTail = mirrorLog.trim().split('\n').slice(-4).map(function (l) { return l.replace(/^\S+\s+\S+\s+/, '').slice(0, 160); }).join(' / ');
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
@@ -157,7 +164,7 @@ others.forEach(function (mp) {
         if (cat && exists(old) && fs.readFileSync(old).equals(cat[1])) { fs.unlinkSync(old); cleaned.push(old); }
     } catch (e) {}
 });
-if (!mounts.length) done('NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
+if (!mounts.length) done('MIRROR ' + mirrorState + ': ' + mirrorTail + ' | NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
 
 var ok = [], bad = [];
 // 0.6.0: the head unit mounts USB sticks read-only. Remount the stick (only the /dev/sd* one) read-write for the copy,
@@ -187,7 +194,7 @@ function snapReport() {
     });
     return parts.join('; ');
 }
-var snaps = snapReport();
+var snaps = 'MIRROR ' + mirrorState + ': ' + mirrorTail + ' | ' + snapReport();
 if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
 // 0.5.0: success also ends as a "failed" install on purpose, so the Store shows where the files went.
 done(snaps + ' | OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +

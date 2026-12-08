@@ -1,7 +1,7 @@
 {
   "id": "ker-someip-export",
   "kind": "tool",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "title": "SOME/IP catalog -> USB",
   "description": "Run-once report tool. Shows how many Android Auto map snapshots are on the USB stick (aa-snaps), and copies the SOME/IP catalog, logs, diagnostics and listings to mgu-export/. Always ends with a message in red that says what happened (on purpose; nothing stays installed). Changes nothing on the car.",
   "mguHmi": [
