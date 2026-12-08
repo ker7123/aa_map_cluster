@@ -1,7 +1,7 @@
-// ker-someip-export 0.5.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 0.6.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
-var fs = require('fs'), path = require('path');
+var fs = require('fs'), path = require('path'), cp = require('child_process');
 var DIR = 'mgu-export';
 var COPY = [
     ['/etc/oap/someip/someip-interfaces.json', 'someip-interfaces.json'],
@@ -21,7 +21,7 @@ function unescapeMount(s) { return s.replace(/\\([0-7]{3})/g, function (m, o) { 
 var STICK_FS = /^(vfat|msdos|exfat|ntfs|ntfs3|fuseblk|fuse\.exfat|fuse\.ntfs)$/;
 var STICK_ROOT = /^\/(media|run\/media|mnt\/usb|mnt\/media|mnt\/umass|fs\/usb|var\/run\/media)/;
 var SYS_FS = /^(proc|sysfs|tmpfs|devtmpfs|devpts|cgroup2?|securityfs|debugfs|tracefs|pstore|mqueue|hugetlbfs|configfs|bpf|autofs|overlay|squashfs|rootfs|fusectl|binfmt_misc|ramfs|nsfs)$/;
-var allMounts = [], others = [];
+var allMounts = [], others = [], roSticks = {};
 function sticks() {
     var list = [];
     try {
@@ -31,7 +31,7 @@ function sticks() {
             var mp = unescapeMount(f[1]), type = f[2], ro = (',' + f[3] + ',').indexOf(',ro,') >= 0;
             if (!SYS_FS.test(type)) allMounts.push(f[0] + ' ' + mp + ' ' + type + (ro ? ' ro' : ''));
             // 0.5.0: only real USB disks (/dev/sd*); other mounts, even under /media, are internal and never written.
-            if (f[0].indexOf('/dev/sd') === 0 && !ro && mp !== '/' && list.indexOf(mp) < 0) list.push(mp);
+            if (f[0].indexOf('/dev/sd') === 0 && mp !== '/' && list.indexOf(mp) < 0) { list.push(mp); if (ro) roSticks[mp] = true; }
             else if (STICK_ROOT.test(mp) && mp !== '/') others.push(mp);
         });
     } catch (e) { allMounts.push('/proc/mounts ' + e.code); }
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 0.5.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 0.6.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -126,17 +126,25 @@ others.forEach(function (mp) {
 if (!mounts.length) done('NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
 
 var ok = [], bad = [];
+// 0.6.0: the head unit mounts USB sticks read-only. Remount the stick (only the /dev/sd* one) read-write for the copy,
+// then put it back to read-only. Nothing on the head unit's own storage is remounted.
+function mount(args) { try { cp.execFileSync('mount', args, { stdio: 'pipe', timeout: 15000 }); } catch (e) { throw new Error('mount ' + args.join(' ') + ': ' + String(e.stderr || e.message).trim().split('\n')[0]); } }
+var remounted = [];
 mounts.forEach(function (mp) {
     var dir = path.join(mp, DIR);
+    var wasRo = !!roSticks[mp];
     try {
+        if (wasRo) { mount(['-o', 'remount,rw', mp]); remounted.push(mp); }
         try { fs.mkdirSync(dir); } catch (e) { if (e.code !== 'EEXIST') throw e; }
         files.forEach(function (f) { writeFile(path.join(dir, f[0]), f[1]); });
         ok.push(dir);
-    } catch (e) { bad.push(mp + ' (' + (e.code || e.message) + ')'); }
+    } catch (e) { bad.push(mp + ' (' + (e.code || String(e.message).split('\n')[0]) + ')'); }
+    if (wasRo) { try { cp.execFileSync('sync'); } catch (e) {} try { mount(['-o', 'remount,ro', mp]); } catch (e) { bad.push(mp + ' back to ro failed'); } }
 });
 if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
 // 0.5.0: success also ends as a "failed" install on purpose, so the Store shows where the files went.
 done('OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +
     (haveCatalog ? '' : '; someip-interfaces.json not found') +
     (bad.length ? '; failed: ' + bad.join(', ') : '') +
-    (cleaned.length ? '; cleaned ' + cleaned.join(', ') : ''), true);
+    (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') +
+    (remounted.length ? '; stick was read-only, remounted rw for the copy and back to ro' : ''), true);
