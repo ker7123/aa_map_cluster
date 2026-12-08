@@ -47,3 +47,10 @@
 - 차는 USB를 읽기 전용(`/media/<label>`, `/dev/sd*`)으로 연결 → 쓸 때만 `mount -o remount,rw`, 끝나면 ro
 - 지도 앱 로그: `/var/opt/carplay-map/mirror.log` (이 차는 journal에 안 남음)
 - `ker-someip-export`(Store 도구): 설치하면 지도 앱 상태·AA 신호 기록·USB 스냅샷 수를 빨간 글씨로 보여 주고 진단 파일을 USB로 복사
+
+## 전방 카메라 (계획: 지도/카메라 선택)
+- 같은 칸·같은 출력 구조, 소스만 선택 (조절 앱에 "지도 / 카메라")
+- 이 차는 Turn View 경로(ICAM2Proxy 63370, DR_ACTIVE 스트림 + AVB)에 카메라 ECU가 응답하지 않음 (turnview.log: camera 'waiting'에서 멈춤)
+- 조사 후보 (카탈로그): CameraProvider 64517 inst 1 (clientAttach: clientType, name, framerate / storePicture / cameraStatus), DasVideo 63368 inst 128 (startVideo(watchdog) / stopVideo / dasVideoState), VideoBuffer 63372, CameraPlayer 63373, ParkCameraPlayer 63375
+- 1단계: 읽기만 하는 점검 (서비스 응답 여부·상태값) → 2단계: 주차 상태에서 영상 요청 시험 (반드시 detach/stop) → 3단계: 계기판 표시
+- 대안: 저속에서 센터 화면의 BMW 주차 카메라 화면을 캡처 (지도와 같은 기술, 주차·저속 전용)
