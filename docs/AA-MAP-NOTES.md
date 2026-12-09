@@ -65,3 +65,22 @@
 - Gear: VehicleInformation 5430 StatusReverseGear (32775) / statusGearboxDrive (32776). Speed: SpeedAcceleration 30003 vehicleSpeed (getter 2).
 - Use: low-speed auto camera. Cluster shows front camera + PDC when slow in D, without the stock "Auto" button (stock defaults to rear). R stays on the stock center-screen rear camera.
 - Check: someip-export 1.1.0 listens to these for ~20 s and reports message counts and changes. Run it parked next to a wall, PDC on.
+
+## Center-screen control app: menu (agreed 2026-12-09, build after the car tests)
+
+- Cluster display (main)
+  - Display on/off
+  - Source: Map / Front camera
+  - Auto switch: front camera in D below ~20 km/h; back to map when speed rises; switch to camera on a PDC warning
+  - Map position > ; Camera settings >
+- Map position: zoom + / -, pan up/down/left/right, fit (whole / fill), reset
+- Camera settings: PDC overlay on/off, quality-first / smoothness-first
+- The map items are certain. Camera, PDC and auto-switch depend on the probe results.
+- Base: extend the GPL carplay_map_toggle (RHMI lists, toggles, buttons; driven by the controller).
+
+## Telltales
+
+- cluster-render's panel layer sits above the gauges and BELOW the stock telltales (verified on the car, cluster-render.conf).
+- The KOMBI draws warning and indicator lights itself, always on top. A theme does not draw them and cannot hide them; the design only has to leave room at their positions.
+- Positions: photograph the cluster during the bulb check at ignition-on, when all lights flash.
+- Optional: Check Control messages are readable (KombiIF 46363 standardCCMessage/extendedCCMessage; CheckControlMaster 46412 basicList).
