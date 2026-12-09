@@ -45,6 +45,22 @@
       "requires": {
         "mgu-deploy": "0.7.0"
       }
+    },
+    {
+      "id": "ker-cluster-preview",
+      "kind": "tool",
+      "title": "Cluster design preview (USB)",
+      "version": "0.1.0",
+      "path": "native/cluster-preview",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "mgu-deploy": "0.7.0",
+        "cluster-render": "0.2.0",
+        "carplay-map": "0.4.0"
+      }
     }
   ]
 }
