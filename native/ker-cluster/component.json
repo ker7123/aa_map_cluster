@@ -1,7 +1,7 @@
 {
   "id": "ker-cluster",
   "kind": "tool",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "title": "Custom cluster (ker7123)",
   "description": "Background service from boot. Draws ker7123's own cluster design (comfort) over the whole instrument cluster through cluster-render: speed plate, RPM band, engine temperature and fuel bars, speed, gear and drive mode. The stock warning lights stay on top. The Android Auto map of carplay-map shows in the map window when that tool runs (550,214 506x304). Reads car signals only (listens; nothing on the car is set). Uninstall to get the stock cluster back. Log: /var/opt/ker-cluster/log/cluster.log, signals seen: /var/opt/ker-cluster/status.txt. 0.2.0: on/off from the centre screen app \"Custom cluster\" (ker_cluster_toggle), kept across restarts in /var/opt/ker-cluster/enabled. 0.3.0: drive modes (ECO PRO, COMFORT, SPORT, SPORT+) with the design's colours, roles (SPORT: plate = RPM, band = speed) and change animation; SPORT+ shift lights.",
   "mguHmi": [

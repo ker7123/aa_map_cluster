@@ -2,13 +2,14 @@
 // Read-only: subscribes to notifications the car already broadcasts (no method is called, nothing is set).
 // Runs as a service from boot (root, Node 8). Logs only changes, one JSON line each, to /var/opt/ker-drive-logger/logs/.
 // ker-someip-export (1.2.0+) copies the logs to the USB stick.
+// 0.6.1: screen captures fixed (winston-grabber needs a .rgb file name); gear / drive mode signals added.
 // 0.6.0: centre screen captures (Android Auto map / Naver signs) and more high beam name guesses.
 // 0.5.0: a control socket (/dev/shm/ker-drive-logger/ctl.sock) for the "Drive log -> USB" app: status and a copy button.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -40,7 +41,7 @@ const WANT = [
     { id: 'de.bmw.chassis.VehicleStabilizationManagement', tag: 'VSM', names: { displayEPBOperation: 'all', StandStillFunction: 'all',
         RequestStandStillFunction: 'all', StabilizationManagement: 1000 } },
     // drive mode (cluster colours, ambient colour per mode)
-    { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: { statusFESDriveDynamics: 'all', statusFESDisplay: 'all',
+    { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: { statusFESVehicleDynamicSwitchHMI: 'all', statusFESDriveDynamics: 'all', statusFESDisplay: 'all',
         statusFESDriveStrategy: 'all', statusSwitchDriveDynamicSport2: 'all', statusSwitchDriveDynamicSport2Event: 'all' } },
     // engine / gear / handbrake (cluster)
     { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: { statusGearIndicator: 'all', statusHandBrake: 'all', statusEngineStatus: 'all',
@@ -66,6 +67,9 @@ const WANT = [
         highBeam: 'all', highBeamAssistant: 'all', headlightFlasher: 'all', statusHighBeamAssistant: 'all' } },
     { id: 'de.bmw.dass.BeltContactSeatOccupancy', tag: 'Belt', names: { StatusBeltContactSeatOccupying: 'all', StatusActivationSeatbeltReminder: 'all' } },
     { id: 'de.bmw.infotainment.vehicle.TPMS', tag: 'TPMS', names: { statusTyresStatus: 'all', statusTyreState: 'all' } },
+    // 0.6.1: the gear and programme the cluster shows (P/R/N/D, 1-8, S/M) - CDS.statusGearIndicator is the shift hint only
+    { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: { dataDisplayGearboxSecure: 300 } },
+    { id: 'de.bmw.infotainment.misc.MDrive', tag: 'MDrive', names: { dataDisplayGearbox: 'all' } },
     { id: 'de.bmw.infrastructure.VehicleInformation', tag: 'VehInfo', names: { StatusReverseGear: 'all', statusGearboxDrive: 'all' } },
     { id: 'de.bmw.environmentalmodel.SignRecognitionFrontCamera', tag: 'SignCam', names: { TrafficSignRecognitionFrontCamera: 1000 } },
     // lane departure (cluster telltale)
@@ -170,14 +174,14 @@ function discover(cb) {
     const found = []; let i = 0;
     const next = () => {
         if (i >= CAP_NAMES.length) { line('cap', 'screens', found.map((f) => f.name + ':' + f.size)); return cb(found); }
-        const name = CAP_NAMES[i++], tmp = path.join(CAPS, '.probe.raw');
+        const name = CAP_NAMES[i++], tmp = path.join(CAPS, '.probe.rgb');
         grabOne(name, tmp, (size, out) => {
             try { fs.unlinkSync(tmp); } catch (e) {}
             if (size) found.push({ name: name, size: size }); else if (i <= 4) line('cap', 'try ' + name, out);
             setTimeout(next, 200);
         });
     };
-    grabOne('center', path.join(CAPS, '.probe.raw'), (size) => { line('cap', 'center', size); try { fs.unlinkSync(path.join(CAPS, '.probe.raw')); } catch (e) {} next(); });
+    grabOne('center', path.join(CAPS, '.probe.rgb'), (size) => { line('cap', 'center', size); try { fs.unlinkSync(path.join(CAPS, '.probe.rgb')); } catch (e) {} next(); });
 }
 function dims(size) { // RGBA frame -> likely size
     const known = [[1920, 720], [1920, 480], [1280, 480], [1088, 480], [800, 480], [1920, 1080], [1280, 720]];
@@ -191,7 +195,7 @@ function capture(reason) {
         if (kb >= 0 && kb < FREE_MIN_KB) { capBusy = false; capCount = CAP_MAX; line('cap', 'low space', kb); return; }
         const scr = capScreens[0].name, t = Date.now() - t0;
         const base = 'cap-' + session + '-' + ('000000' + Math.round(t / 1000)).slice(-6) + '-' + reason.replace(/[^\w.]+/g, '_').slice(0, 40) + '.' + scr;
-        const tmp = path.join(CAPS, '.cap.raw');
+        const tmp = path.join(CAPS, '.cap.rgb');
         grabOne(scr, tmp, (size, out) => {
             if (size) {
                 try { fs.writeFileSync(path.join(CAPS, base + '.raw.gz'), zlib.gzipSync(fs.readFileSync(tmp), { level: 3 })); capCount++;
@@ -245,7 +249,7 @@ function centerShot() {
     centerBusy = true;
     freeKB((kb) => {
         if (kb >= 0 && kb < FREE_MIN_KB) { centerBusy = false; return; }
-        const tmp = path.join(CENTER, '.scr.raw');
+        const tmp = path.join(CENTER, '.scr.rgb');
         grabOne('center', tmp, (size, out) => {
             let buf = null; try { buf = size ? fs.readFileSync(tmp) : null; } catch (e) {}
             try { fs.unlinkSync(tmp); } catch (e) {}

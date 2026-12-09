@@ -72,16 +72,16 @@ carplay-map의 AA 지도는 별도 도구라 끄기와 상관없이 그대로 (�
 | 모드별 색·전환 연출, SPORT+ 시프트 라이트 | 앱 코드로 가능 (0.3.0 구현) | 위 '주행모드' |
 | 왼쪽 영역 값, ACC, 표시등 대체 | 다음 단계 | 신호 확인 후 (지금은 틀만) |
 
-## 신호 (읽기만)
+## 신호 (읽기만, 2026-12-09 주행 기록으로 확인)
 
-| 표시 | 신호 | 해석 | 확인 |
+| 표시 | 신호 | 해석 | 상태 |
 |---|---|---|---|
-| 속도 | SpeedAcceleration.vehicleSpeed | 단위 미확인 → Vehicle2.statusCarSpeed2(1/64 km/h)와 비교해 자동으로 배율을 정함(20번 일치하면 고정). 그전엔 statusCarSpeed2로 표시 | 차에서 |
-| RPM | CDS.statusEngineSpeed2 | actualValueRPMEngineCrankshaft × 0.25 (65535 = 없음) | bimmer-lab 기준 |
-| 기어 | CDS.statusGearIndicator | 글자(P/R/N/D4…)로 읽히면 그것, 아니면 VehicleInformation.statusGearboxDrive | 차에서 |
-| 주행모드 | FES.statusFESDriveDynamics | 이름(ECO/COMFORT/SPORT…)으로 오면 글자만 바꿈. 숫자로 오면 기록만 하고 COMFORT 유지 | 주행 기록 |
-| 엔진 온도 | CDS.statusEngineTemperature | temperatureEngineDrive − 48 °C (냉각수, 255 = 없음). 막대 50–150 °C | bimmer-lab 기준 |
-| 연료 | KombiIF.statusRangeTankStatus | fluidLevelFuelTank 리터 / 65 L (255 = 없음). 주행가능거리는 디자인에 자리가 없어 아직 안 씀 | hud.js 방식 |
+| 속도 | SpeedAcceleration.vehicleSpeed.speedVehicleCentreOfGravity | ÷64 km/h (1–3단 rpm 비율로 확인, 10 km/h 미만 '정지 근처' 표시와 일치). aliveSpeedVehicle(0–14 카운터)이 0.3.0의 0/5/10 원인 | 확인 |
+| RPM | CDS.statusEngineSpeed2.actualValueRPMEngineCrankshaft | ÷4 (공회전 ~700, 최고 6350 기록) | 확인 |
+| 엔진 온도 | CDS.statusEngineTemperature.temperatureEngineDrive | −48 °C (냉간 9 °C → 워밍업 95 °C) | 확인 |
+| 연료 | KombiIF.statusRangeTankStatus.fluidLevelFuelTank | 리터 ÷ 65 L (21 L, 주행가능 221 km) | 확인 |
+| 기어 | Powertrain.dataDisplayGearboxSecure: dummy4 위치(P/R/N/D), dummy1 단수, dummy2 프로그램(S/M) | 순정 계기판이 보여 주는 값. CDS.statusGearIndicator는 변속 권고 표시(ANZEIGE_AUS)라 기어가 아님, VehicleInformation.statusGearboxDrive는 이 차에서 안 옴 | 다음 주행에서 확인 |
+| 주행모드 | FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience | ECO_PRO_* → 에코, COMFORT*/ADAPTIVE → 컴포트, SPORT_DYNAMIC/INDIVIDUAL → 스포츠, SPORT_EXPERT → 스포츠+ (추정). statusFESDriveDynamics는 모드별 설정값이라 버튼으로 안 바뀜 | 다음 주행에서 확인 |
 
 받은 값의 생김새는 `/var/opt/ker-cluster/status.txt`(30초마다)와 `log/cluster.log`(신호마다 처음 25가지 값)에 남는다.
 **SOME/IP catalog -> USB 1.3.0**을 실행하면 USB의 `mgu-export/cluster-app/`으로 복사된다.

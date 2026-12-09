@@ -5,7 +5,7 @@
       "id": "carplay-map",
       "kind": "tool",
       "title": "CarPlay map \u2192 cluster",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "path": "native/carplay-map",
       "mguHmi": [
         "ID7"
@@ -66,7 +66,7 @@
       "id": "ker-drive-logger",
       "kind": "tool",
       "title": "Drive signal logger",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "path": "native/drive-logger",
       "mguHmi": [
         "ID7"
@@ -96,7 +96,7 @@
       "id": "ker-cluster",
       "kind": "tool",
       "title": "Custom cluster (ker7123)",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "path": "native/ker-cluster",
       "mguHmi": [
         "ID7"

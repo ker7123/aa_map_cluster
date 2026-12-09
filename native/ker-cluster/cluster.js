@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -150,103 +150,79 @@ function strings(v, out) {   // every string (and enum name) in v
     return out;
 }
 
-function speedField(v) {   // the number itself, or a field named like a speed; never just the first number (counters, qualifiers)
-    if (isNum(v)) return v;
-    if (!v || typeof v !== 'object') return null;
-    const k = Object.keys(v).find((x) => /speed/i.test(x) && isNum(v[x]));
-    return k === undefined ? null : v[k];
-}
-// speed: SpeedAcceleration.vehicleSpeed (scale not known yet) checked against Vehicle2.statusCarSpeed2 (1/64 km/h, as bimmer-lab reads it)
-const sp = { raw: null, rawAt: 0, v2: null, v2At: 0, factor: 0, votes: {} };
-const FACTORS = [1, 1 / 64, 0.01, 0.1, 1 / 3.6, 3.6];
-function speedSrc() { return sp.factor ? 'vehicleSpeed x ' + sp.factor.toFixed(5) : (Date.now() - sp.v2At < 3000 ? 'statusCarSpeed2 (vehicleSpeed scale not settled)' : 'none (0 shown)'); }
+// ---- decoding checked against the car (drive log and catalog, 2026-12-09) ----
+// enum values come as names; numbers are mapped too in case a binding hands them over as numbers
+const enumOf = (x, table) => (typeof x === 'number' ? Object.keys(table).find((k) => table[k] === x) : x);
+
+// speed: SpeedAcceleration.vehicleSpeed.speedVehicleCentreOfGravity, 1/64 km/h (checked against rpm in gears 1-3;
+// near-standstill flag below 10 km/h). Its aliveSpeedVehicle counter (0..14) was what showed 0/5/10 in 0.3.0.
+const sp = { raw: null, rawAt: 0 };
+function speedSrc() { return 'vehicleSpeed / 64'; }
 function showSpeed() {
-    const now = Date.now();
-    let kmh;
-    // 0.3.1: vehicleSpeed only once its scale is learnt against statusCarSpeed2 (an unchecked field showed 0/5/10 parked)
-    if (sp.factor && now - sp.rawAt < 3000) kmh = sp.raw * sp.factor;
-    else if (now - sp.v2At < 3000) kmh = sp.v2;
-    else kmh = 0;
-    last.speed = Math.max(0, kmh); apply('speed');
-}
-function learnFactor() {
-    if (sp.factor || !(sp.raw > 5 && sp.v2 > 15) || Math.abs(sp.rawAt - sp.v2At) > 300) return;
-    const want = sp.v2 / sp.raw;
-    const f = FACTORS.reduce((a, b) => (Math.abs(Math.log(b / want)) < Math.abs(Math.log(a / want)) ? b : a));
-    if (Math.abs(Math.log(f / want)) > 0.08) return;
-    sp.votes[f] = (sp.votes[f] || 0) + 1;
-    if (sp.votes[f] >= 20) { sp.factor = f; log('vehicleSpeed scale: x ' + f); }
+    last.speed = Date.now() - sp.rawAt < 3000 && sp.raw !== null ? Math.max(0, sp.raw / 64) : 0;
+    apply('speed');
 }
 
-// gear: CDS.statusGearIndicator when it reads as a gear, else VehicleInformation (bimmer-lab's car.js mapping, MIT)
-const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
-const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
-const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
-const gb = { stage: undefined, gear: undefined, at: 0 }, gi = { text: '', at: 0 };
-function gearNum(v) {   // a gear number only from a field that says so
-    if (!v || typeof v !== 'object') return '';
-    const k = Object.keys(v).find((x) => /gear/i.test(x) && isNum(v[x]) && v[x] >= 1 && v[x] <= 10);
-    return k ? String(v[k]) : '';
-}
-function gearFromIndicator(v) {
-    const ss = strings(v);
-    for (let i = 0; i < ss.length; i++) {
-        const s = ss[i].toUpperCase().replace(/^(GEAR|DISPLAY|INDICATOR)_?/, '');
-        let m = /^([PRNDMS])_?(\d{0,2})$/.exec(s);
-        if (m) return m[1] + (m[2] || (m[1] === 'D' || m[1] === 'M' || m[1] === 'S' ? gearNum(v) : ''));
-        if (/^PARK/.test(s)) return 'P'; if (/^REVERSE/.test(s)) return 'R'; if (/^NEUTRAL/.test(s)) return 'N';
-    }
-    return null;
-}
+// gear: Powertrain.dataDisplayGearboxSecure - what the stock cluster shows. Its fields are named dummy1.. in the catalog:
+// dummy4 = position (P R N D), dummy1 = gear (_1_P_GANG.. = 1..9), dummy2 = programme (S, M). MDrive.dataDisplayGearbox
+// (programme) as a second source of S / M.
+const POS = { DUNKELSCHALTUNG__AUS: 0, P: 1, R: 2, N: 3, D: 4, SIGNAL_UNGUELTIG: 7 };
+const PROG = { DUNKELSCHALTUNG: 0, S_MINUS_PROGRAMM: 1, M_MINUS_PROGRAMM: 2, L_MINUS_PROGRAMM: 3, C_MINUS_PROGRAMM: 4, B_PROGRAMM: 5, SIGNAL_UNGUELTIG: 7 };
+const gb = { pos: null, gear: 0, prog: null, at: 0 };
+function gearNumber(x) { if (typeof x === 'number') return x >= 1 && x <= 9 ? x : 0; const m = /^_(\d)_/.exec(String(x)); return m ? +m[1] : 0; }
 function showGear() {
-    let s;
-    if (gi.text && Date.now() - gi.at < 10000) s = gi.text;
-    else if (gb.stage === 'P' || gb.stage === 'R' || gb.stage === 'N') s = gb.stage;
-    else if (gb.gear > 0) s = 'D' + gb.gear;
-    else if (gb.gear === -1) s = 'R';
-    else if (gb.stage === 'D') s = 'D';
-    else s = '';
+    let s = '';
+    if (gb.pos === 'P' || gb.pos === 'R' || gb.pos === 'N') s = gb.pos;
+    else if (gb.pos === 'D') {
+        const p = gb.prog === 'M_MINUS_PROGRAMM' ? 'M' : gb.prog === 'S_MINUS_PROGRAMM' ? 'S' : 'D';
+        s = p + (gb.gear || '');
+    }
     if (s !== last.gear) { last.gear = s; apply('gear'); }
 }
 
-// drive mode -> comfort / eco / sport / sportp. Names as the binding hands enums over; numbers only through MODE_NUM,
-// filled in once the drive log shows which number is which (until then a number is logged and the mode stays)
-const MODE_NUM = {};
+// drive mode: FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience (statusFESDriveDynamics, used in 0.3.0,
+// is each mode's setup and never changes with the button). Which SPORT_* name is SPORT+ is still to be seen on the car.
+const MODES = { SPORT_DYNAMIC: 1, SPORT_EXPERT: 2, SPORT_INDIVIDUAL: 3, COMFORT: 4, COMFORT_PLUS: 5, COMFORT_INDIVIDUAL: 6, ECO_PRO_EFFICIENT: 7,
+    ECO_PRO_PLUS: 8, ECO_PRO_INDIVIDUAL: 9, ADAPTIVE: 10, INITIALISIERUNG: 0, SIGNAL_UNBEFUELLT: 63 };
+const MODE_OF = { SPORT_DYNAMIC: 'sport', SPORT_INDIVIDUAL: 'sport', SPORT_EXPERT: 'sportp', COMFORT: 'comfort', COMFORT_PLUS: 'comfort',
+    COMFORT_INDIVIDUAL: 'comfort', ADAPTIVE: 'comfort', ECO_PRO_EFFICIENT: 'eco', ECO_PRO_PLUS: 'eco', ECO_PRO_INDIVIDUAL: 'eco' };
 function modeOf(v) {
-    const s = strings(v).join(' ').toUpperCase();
-    if (/ECO/.test(s)) return 'eco';
-    if (/SPORT_?PLUS|SPORTPLUS|SPORT\+|SPORT_2|SPORT2/.test(s)) return 'sportp';
-    if (/SPORT/.test(s)) return 'sport';
-    if (/COMFORT|NORMAL|TRAFFIC|ADAPT/.test(s)) return 'comfort';
-    const n = pick(v, /dynamic|mode|status/i);
-    return n !== null && MODE_NUM[n] ? MODE_NUM[n] : null;
+    if (!v || typeof v !== 'object') return null;
+    const a = enumOf(v.actualValueModeDrivingExperience, MODES), d = enumOf(v.displayModeDrivingExperience, MODES);
+    return MODE_OF[a] || MODE_OF[d] || null;
 }
 
 const signals = require('./signals.js');
 const N = (name, fn) => (raw) => { note(name, raw); fn(raw); };
 signals.start([
     { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: {
-        vehicleSpeed: N('Speed.vehicleSpeed', (v) => { const x = speedField(v); if (x === null) return; sp.raw = x; sp.rawAt = Date.now(); learnFactor(); showSpeed(); }) } },
-    { id: 'de.bmw.infotainment.vehicle.Vehicle2', tag: 'Veh2', names: {
-        statusCarSpeed2: N('Veh2.statusCarSpeed2', (v) => { const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r === 65535) return; sp.v2 = r / 64; sp.v2At = Date.now(); learnFactor(); if (!sp.factor) showSpeed(); }) } },
+        vehicleSpeed: N('Speed.vehicleSpeed', (v) => {
+            const r = v && v.speedVehicleCentreOfGravity;
+            if (!isNum(r) || r >= 65535) return;
+            sp.raw = r; sp.rawAt = Date.now(); showSpeed(); }) } },
     { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: {
-        statusEngineSpeed2: N('CDS.statusEngineSpeed2', (v) => {
-            const r = v && isNum(v.actualValueRPMEngineCrankshaft) ? v.actualValueRPMEngineCrankshaft : pick(v, /rpm/i);
-            if (r === null || r === 65535) return;
-            last.rpm = v && isNum(v.actualValueRPMEngineCrankshaft) ? r * 0.25 : (r > 9000 ? r * 0.25 : r); apply('rpm'); }),
-        statusEngineTemperature: N('CDS.statusEngineTemperature', (v) => {
-            const r = v && isNum(v.temperatureEngineDrive) ? v.temperatureEngineDrive : null;   // coolant; raw - 48 = °C, 255 = none
-            if (r === null || r === 255) return;
-            last.temp = r - 48; apply('temp'); }),
-        statusGearIndicator: N('CDS.statusGearIndicator', (v) => { const g = gearFromIndicator(v); if (g) { gi.text = g; gi.at = Date.now(); } showGear(); }) } },
-    { id: 'de.bmw.infrastructure.VehicleInformation', tag: 'VehInfo', names: {
-        statusGearboxDrive: N('VehInfo.statusGearboxDrive', (v) => {
-            const g = gearOf(v && v.statusActualGearDrive), s = STAGES[v && v.statusActualStageDrive];
-            if (g !== undefined) gb.gear = g; if (s !== undefined) gb.stage = s; gb.at = Date.now(); showGear(); }) } },
+        statusEngineSpeed2: N('CDS.statusEngineSpeed2', (v) => {   // rpm x 4 (checked: idle ~700, max seen 6350)
+            const r = v && v.actualValueRPMEngineCrankshaft;
+            if (!isNum(r) || r === 65535) return;
+            last.rpm = r * 0.25; apply('rpm'); }),
+        statusEngineTemperature: N('CDS.statusEngineTemperature', (v) => {   // coolant; raw - 48 = °C (checked: 143 -> 95 °C warm), 255 = none
+            const r = v && v.temperatureEngineDrive;
+            if (!isNum(r) || r === 255) return;
+            last.temp = r - 48; apply('temp'); }) } },
+    { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: {
+        dataDisplayGearboxSecure: N('PT.dataDisplayGearboxSecure', (v) => {
+            if (!v) return;
+            const pos = enumOf(v.dummy4, POS), prog = enumOf(v.dummy2, PROG);
+            if (pos === 'P' || pos === 'R' || pos === 'N' || pos === 'D') gb.pos = pos;
+            gb.gear = gearNumber(v.dummy1); if (prog && prog !== 'SIGNAL_UNGUELTIG') gb.prog = prog; gb.at = Date.now(); showGear(); }) } },
+    { id: 'de.bmw.infotainment.misc.MDrive', tag: 'MDrive', names: {
+        dataDisplayGearbox: N('MDrive.dataDisplayGearbox', (v) => {
+            const prog = v && enumOf(v.displayProgramGearbox, PROG);
+            if (prog && prog !== 'SIGNAL_UNGUELTIG' && Date.now() - gb.at > 2000) { gb.prog = prog; showGear(); } }) } },
     { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: {
-        statusFESDriveDynamics: N('FES.statusFESDriveDynamics', (v) => { const m = modeOf(v); if (m && m !== last.mode) { last.mode = m; apply('mode'); } }) } },
+        statusFESVehicleDynamicSwitchHMI: N('FES.statusFESVehicleDynamicSwitchHMI', (v) => { const m = modeOf(v); if (m && m !== last.mode) { last.mode = m; apply('mode'); } }) } },
     { id: 'de.bmw.infotainment.KombiIF', tag: 'KombiIF', names: {
-        statusRangeTankStatus: N('KombiIF.statusRangeTankStatus', (v) => {   // litres (255 = none), range km (4095 = none), as bimmer-lab's hud.js
+        statusRangeTankStatus: N('KombiIF.statusRangeTankStatus', (v) => {   // litres (255 = none; checked: 21 L, range 221 km)
             const l = v && v.fluidLevelFuelTank;
             if (!isNum(l) || l < 0 || l >= 255) return;
             last.fuel = Math.min(1, l / TANK_L); apply('fuel'); }) } }
@@ -256,10 +232,10 @@ if (process.env.KER_CLUSTER_FAKE === '1') {
     let t = 0;
     setInterval(() => {
         t += 0.05; const s = Math.max(0, 95 + 70 * Math.sin(t * 0.9));
-        sp.raw = s; sp.rawAt = Date.now(); showSpeed();
+        sp.raw = s * 64; sp.rawAt = Date.now(); showSpeed();
         last.rpm = 1500 + 3000 * (0.5 + 0.5 * Math.sin(t * 2)); apply('rpm');
         last.temp = 90; apply('temp'); last.fuel = 0.6; apply('fuel');
-        gi.text = 'D' + (1 + Math.floor(s / 40)); gi.at = Date.now(); showGear();
+        gb.pos = 'D'; gb.gear = 1 + Math.floor(s / 40); showGear();
         const m = ['comfort', 'sport', 'sportp', 'eco'][Math.floor(t / 0.4) % 4];   // a mode change every 8 s
         if (m !== last.mode) { last.mode = m; apply('mode'); }
     }, 50);
@@ -267,5 +243,5 @@ if (process.env.KER_CLUSTER_FAKE === '1') {
 // a signal gone quiet (engine off, service away): speed and rpm fall back to 0
 setInterval(() => {
     const now = Date.now();
-    if (now - Math.max(sp.rawAt, sp.v2At) > 4000 && last.speed) { last.speed = 0; apply('speed'); }
+    if (now - sp.rawAt > 4000 && last.speed) { last.speed = 0; apply('speed'); }
 }, 1000);

@@ -1,9 +1,9 @@
 {
   "id": "carplay-map",
   "kind": "tool",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "title": "CarPlay map \u2192 cluster",
-  "description": "Reject CarPlay weather/widgets; hold last map. Centered crop (140,220). 0.2.10 mirror path + weather gate.",
+  "description": "0.4.1: map box 551,214 504x304 (cluster-render 0.9 refuses a video width that is not a multiple of 4; 506 was refused). Reject CarPlay weather/widgets; hold last map. Centered crop (140,220). 0.2.10 mirror path + weather gate.",
   "mguHmi": [
     "ID7"
   ],
