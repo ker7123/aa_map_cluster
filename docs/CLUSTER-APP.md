@@ -1,8 +1,16 @@
-# ker-cluster: 커스텀 계기판 앱 본체 (0.1.0, 2026-12-09)
+# ker-cluster: 커스텀 계기판 앱 본체 (0.2.0, 2026-12-09)
 
 ker7123의 계기판 디자인(컴포트)을 차 계기판 전체(cluster-render `panel`, 1920x720)에 그리는 Store 도구.
 부팅 때 자동으로 시작하는 서비스이고, Store에서 **Custom cluster (ker7123)** 하나만 설치하면 된다
 (cluster-render 0.9.4는 Store가 같이 깐다). 지우면 순정 계기판으로 돌아간다.
+
+## 켜기/끄기 (0.2.0)
+
+센터 화면 앱 **Custom cluster**(`app/ker_cluster_toggle`, Store에서 설치하면 ker-cluster 0.2.0도 같이 설치됨):
+한 페이지에 상태 두 줄(켜짐/꺼짐, 버전·속도·RPM 신호가 들어오는지)과 버튼 하나.
+끄면 우리 레이어를 모두 숨기고, 약 3초 뒤 cluster-render가 계기판을 순정에 돌려준다. 선택은 `/var/opt/ker-cluster/enabled`에 남아 재부팅해도 유지.
+서비스와는 `/dev/shm/ker-cluster/ctl.sock`(그룹 tm_oap_app)으로 대화. 구조는 Drive log → USB 앱과 같음.
+carplay-map의 AA 지도는 별도 도구라 끄기와 상관없이 그대로 (지도까지 끄려면 Map on cluster 앱).
 
 ## 들어 있는 것
 

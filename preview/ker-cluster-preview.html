@@ -17,6 +17,7 @@ select{background:#16181d;color:#cfd3da;border:1px solid #333;border-radius:6px;
  <label><input id="demo" type="checkbox" checked> 데모 주행 (가짜 값)</label>
  <label><input id="map" type="checkbox" checked> 지도 자리 (AA 지도 대신 그림)</label>
  <label><input id="rects" type="checkbox"> 움직이는 레이어 범위 보기</label>
+ <label><input id="on" type="checkbox" checked> 커스텀 계기판 켜기 (센터 화면 앱의 버튼과 같음)</label>
 </div>
 <div class="row">
  <label>속도 <input id="spd" type="range" min="0" max="300" value="72"><span id="o_spd">72</span> km/h</label>
@@ -307,9 +308,12 @@ window.KerEmu = { Emu: Emu, text: { Font: Font, Text: Text, bytes: bytes } };
             cr.pixels(ref, null, a.data);
             assets[n] = ref;
         });
+        const refs = [];   // every layer, for show()
+        let visible = true;
         const effect = (o, binds) => {
-            const ref = cr.effect(Object.assign({ target: T, klass: 'content', contend: true }, o));
+            const ref = cr.effect(Object.assign({ target: T, klass: 'content', contend: true, visible: visible }, o));
             if (!ref) { log('layer refused here: ' + JSON.stringify({ x: o.x, y: o.y, z: o.z })); return 0; }
+            refs.push(ref);
             Object.keys(binds || {}).forEach((s) => cr.bind(ref, s, assets[binds[s]]));
             return ref;
         };
@@ -350,6 +354,7 @@ window.KerEmu = { Emu: Emu, text: { Font: Font, Text: Text, bytes: bytes } };
                 const c = hex(t.color);
                 texts[k] = new text.Text(cr, font, fref, { target: T, klass: 'content', z: 50, x: t.rect[0], y: t.rect[1], w: t.rect[2], h: t.rect[3],
                     align: t.align, color: [c[0], c[1], c[2], 1], maxGlyphs: 16 });
+                if (texts[k].ref) refs.push(texts[k].ref);
             });
         }
         const shown = {};
@@ -372,6 +377,9 @@ window.KerEmu = { Emu: Emu, text: { Font: Font, Text: Text, bytes: bytes } };
             fuel(frac) { fuel.set(sy0 - clamp01(frac || 0) * span, Date.now()); },
             gear(s) { say('gear', s || ''); },
             mode(s) { say('mode', s || 'COMFORT'); },
+            // all of the cluster on or off; with none of our layers visible, cluster-render gives the panel back to the
+            // stock cluster after its linger (3 s)
+            show(on) { on = !!on; if (on === visible) return; visible = on; refs.forEach((r) => cr.set(r, { visible: on })); },
             spdIdx: spdIdx
         };
     }
@@ -432,6 +440,7 @@ function loop(now) {
         ctl.speed(v.spd); ctl.rpm(v.rpm); ctl.temp(v.tmp); ctl.fuel(v.fuel / 65); ctl.gear(v.gear); ctl.mode($('mode').value);
     }
     cr.set(mapLayer, { visible: $('map').checked });
+    ctl.show($('on').checked);
     (window.rectLayers || []).forEach((r) => cr.set(r, { visible: $('rects').checked }));
     cr.draw(now);
     requestAnimationFrame(loop);

@@ -121,9 +121,12 @@
             cr.pixels(ref, null, a.data);
             assets[n] = ref;
         });
+        const refs = [];   // every layer, for show()
+        let visible = true;
         const effect = (o, binds) => {
-            const ref = cr.effect(Object.assign({ target: T, klass: 'content', contend: true }, o));
+            const ref = cr.effect(Object.assign({ target: T, klass: 'content', contend: true, visible: visible }, o));
             if (!ref) { log('layer refused here: ' + JSON.stringify({ x: o.x, y: o.y, z: o.z })); return 0; }
+            refs.push(ref);
             Object.keys(binds || {}).forEach((s) => cr.bind(ref, s, assets[binds[s]]));
             return ref;
         };
@@ -164,6 +167,7 @@
                 const c = hex(t.color);
                 texts[k] = new text.Text(cr, font, fref, { target: T, klass: 'content', z: 50, x: t.rect[0], y: t.rect[1], w: t.rect[2], h: t.rect[3],
                     align: t.align, color: [c[0], c[1], c[2], 1], maxGlyphs: 16 });
+                if (texts[k].ref) refs.push(texts[k].ref);
             });
         }
         const shown = {};
@@ -186,6 +190,9 @@
             fuel(frac) { fuel.set(sy0 - clamp01(frac || 0) * span, Date.now()); },
             gear(s) { say('gear', s || ''); },
             mode(s) { say('mode', s || 'COMFORT'); },
+            // all of the cluster on or off; with none of our layers visible, cluster-render gives the panel back to the
+            // stock cluster after its linger (3 s)
+            show(on) { on = !!on; if (on === visible) return; visible = on; refs.forEach((r) => cr.set(r, { visible: on })); },
             spdIdx: spdIdx
         };
     }

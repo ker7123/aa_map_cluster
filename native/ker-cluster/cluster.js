@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -52,6 +52,7 @@ cr.on('ready', () => {
     const text = cr.texts && textHelper ? { Font: textHelper.Font, Text: textHelper.Text, bytes: (b) => Buffer.from(b, 'base64') } : null;
     ctl = gauges.build(cr, L, load, text, log);
     Object.keys(last).forEach(apply);
+    ctl.show(enabled);
 });
 cr.on('refused', (op, ref, why) => log('refused ' + op + ' ' + ref + (why ? ': ' + why : '')));
 cr.on('layer', (ref, st, why) => { if (st !== 'shown') log('layer ' + ref + ' ' + st + (why ? ': ' + why : '')); });
@@ -61,6 +62,60 @@ cr.on('quarantine', (why) => log('quarantine: ' + why));
 cr.connect();
 const stop = () => { log('stop'); try { cr.close(); } catch (e) {} setTimeout(() => process.exit(0), 200); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
+
+/* ------------------------------------------------------------------ on / off (0.2.0) */
+// Kept in /var/opt/ker-cluster/enabled ("0" = off), so it stays off after a restart. Switched by the centre screen app
+// "Custom cluster" over /dev/shm/ker-cluster/ctl.sock (newline JSON, group tm_oap_app 0660):
+//   app -> service  {"cmd":"status"} | {"cmd":"on"} | {"cmd":"off"}
+//   service -> app  {"ev":"status", version, enabled, renderer: "ready"|"waiting", upSec, speedSource, seen: {signal: count}}
+const ENABLED_FILE = path.join(STATE, 'enabled');
+let enabled = true;
+try { enabled = fs.readFileSync(ENABLED_FILE, 'utf8').trim() !== '0'; } catch (e) {}
+log('enabled ' + enabled);
+function setEnabled(on) {
+    enabled = !!on;
+    try { fs.writeFileSync(ENABLED_FILE, enabled ? '1\n' : '0\n'); } catch (e) { log('enabled file: ' + e.message); }
+    if (ctl) ctl.show(enabled);
+    log('switched ' + (enabled ? 'on' : 'off'));
+}
+(function control() {
+    const net = require('net');
+    const CTL = process.env.KER_CLUSTER_CTL || '/dev/shm/ker-cluster/ctl.sock';
+    const clients = new Set();
+    const status = () => {
+        const counts = {}; Object.keys(seen).forEach((k) => { counts[k] = seen[k].n; });
+        return { ev: 'status', version: VERSION, enabled: enabled, renderer: ctl ? 'ready' : 'waiting',
+            upSec: Math.round((Date.now() - t0) / 1000), speedSource: speedSrc(), seen: counts };
+    };
+    const send = (c) => { try { c.write(JSON.stringify(status()) + '\n'); } catch (e) {} };
+    try { mkdirs(path.dirname(CTL)); } catch (e) {}
+    try { fs.unlinkSync(CTL); } catch (e) {}
+    const srv = net.createServer((c) => {
+        clients.add(c);
+        c.on('error', () => {}); c.on('close', () => clients.delete(c));
+        let b = '';
+        c.on('data', (d) => {
+            b += d.toString('utf8'); let i;
+            while ((i = b.indexOf('\n')) >= 0) {
+                const l = b.slice(0, i).trim(); b = b.slice(i + 1);
+                let m = null; try { m = JSON.parse(l); } catch (e) {}
+                if (!m) continue;
+                if (m.cmd === 'on' || m.cmd === 'off') { setEnabled(m.cmd === 'on'); clients.forEach(send); } else send(c);
+            }
+        });
+        send(c);
+    });
+    srv.on('error', (e) => log('control: ' + (e && e.message || e)));
+    srv.listen(CTL, () => {
+        try {
+            const g = fs.readFileSync('/etc/group', 'utf8').split('\n').find((x) => x.indexOf('tm_oap_app:') === 0);
+            if (g) fs.chownSync(CTL, 0, parseInt(g.split(':')[2], 10));
+            fs.chmodSync(CTL, parseInt('660', 8));
+        } catch (e) { log('control perm: ' + (e && e.message || e)); }
+        log('control socket ' + CTL);
+    });
+    setInterval(() => clients.forEach(send), 2000);
+})();
 
 /* ------------------------------------------------------------------ what came in (for checking the signals) */
 const seen = {};   // signal -> { n, samples: [first distinct raw values], last }

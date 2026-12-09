@@ -17,6 +17,7 @@ select{background:#16181d;color:#cfd3da;border:1px solid #333;border-radius:6px;
  <label><input id="demo" type="checkbox" checked> 데모 주행 (가짜 값)</label>
  <label><input id="map" type="checkbox" checked> 지도 자리 (AA 지도 대신 그림)</label>
  <label><input id="rects" type="checkbox"> 움직이는 레이어 범위 보기</label>
+ <label><input id="on" type="checkbox" checked> 커스텀 계기판 켜기 (센터 화면 앱의 버튼과 같음)</label>
 </div>
 <div class="row">
  <label>속도 <input id="spd" type="range" min="0" max="300" value="72"><span id="o_spd">72</span> km/h</label>
@@ -85,6 +86,7 @@ function loop(now) {
         ctl.speed(v.spd); ctl.rpm(v.rpm); ctl.temp(v.tmp); ctl.fuel(v.fuel / 65); ctl.gear(v.gear); ctl.mode($('mode').value);
     }
     cr.set(mapLayer, { visible: $('map').checked });
+    ctl.show($('on').checked);
     (window.rectLayers || []).forEach((r) => cr.set(r, { visible: $('rects').checked }));
     cr.draw(now);
     requestAnimationFrame(loop);
