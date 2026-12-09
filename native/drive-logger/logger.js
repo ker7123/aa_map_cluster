@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -38,8 +38,9 @@ const WANT = [
         distanceNotificationFlankProtectionRight: 300, audibleMessagePDC: 300 } },
     { id: 'de.bmw.dass.GapVehicleAhead', tag: 'Gap', names: { GapVehicleDrivingAhead: 1000 } },
     // auto hold / parking brake (cluster telltale)
-    { id: 'de.bmw.chassis.VehicleStabilizationManagement', tag: 'VSM', names: { displayEPBOperation: 'all', StandStillFunction: 'all',
-        RequestStandStillFunction: 'all', StabilizationManagement: 1000 } },
+    // 0.6.2: Auto Hold = StandStillFunction.statusAutoH (and dummy1 = the button LED). RequestStandStillFunction has no notifier and
+    // made the whole VSM proxy fail in 0.6.1 and before, so it is gone; also Vehicle2.statusStandstillFunctions (parking brake)
+    { id: 'de.bmw.chassis.VehicleStabilizationManagement', tag: 'VSM', names: { displayEPBOperation: 'all', StandStillFunction: 500 } },
     // drive mode (cluster colours, ambient colour per mode)
     { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: { statusFESVehicleDynamicSwitchHMI: 'all', statusFESDriveDynamics: 'all', statusFESDisplay: 'all',
         statusFESDriveStrategy: 'all', statusSwitchDriveDynamicSport2: 'all', statusSwitchDriveDynamicSport2Event: 'all' } },
@@ -47,7 +48,7 @@ const WANT = [
     { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: { statusGearIndicator: 'all', statusHandBrake: 'all', statusEngineStatus: 'all',
         statusEngineTemperature: 5000, statusEngineSpeed2: 1000 } },
     { id: 'de.bmw.infotainment.vehicle.CDS2', tag: 'CDS2', names: { statusIndicate: 'all', statusBeltContacts2: 'all' } },
-    { id: 'de.bmw.infotainment.vehicle.Vehicle2', tag: 'Veh2', names: { statusExteriorLightDynamic: 'all', statusLightStatus: 'all',
+    { id: 'de.bmw.infotainment.vehicle.Vehicle2', tag: 'Veh2', names: { statusStandstillFunctions: 'all', statusExteriorLightDynamic: 'all', statusLightStatus: 'all',
         statusDisplayedCCMessage: 'all' } },
     { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: { vehicleSpeed: 1000 } },
     // ambient light status (what the car itself does)
@@ -433,7 +434,7 @@ function start(w, tries) {
     if (!entry) { note(w.tag + ': not in the catalog'); return; }
     const inst = entry.instances ? Object.keys(entry.instances)[0] : '1';
     w.inst = inst;
-    const has = (n) => (entry.fields && entry.fields[n]) || (entry.events && entry.events[n]);
+    const has = (n) => (entry.fields && entry.fields[n] && entry.fields[n].notifier) || (entry.events && entry.events[n]);   // 0.6.2: notified names only
     const names = Object.keys(w.names).filter(has);
     const missing = Object.keys(w.names).filter((n) => !has(n));
     if (tries === 0) note(w.tag + ': service ' + entry.serviceId + ' inst ' + inst + ', ' + names.length + ' names' + (missing.length ? ', not in description: ' + missing.join(',') : ''));

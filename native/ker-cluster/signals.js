@@ -49,7 +49,8 @@ function start(WANT, log) {
         if (!entry) { if (tries === 0) log(w.tag + ': not in the catalog'); return; }
         const inst = entry.instances ? Object.keys(entry.instances)[0] : '1';
         w.inst = inst;
-        const has = (n) => (entry.fields && entry.fields[n]) || (entry.events && entry.events[n]);
+        // notified names only: one without a notifier makes the generated proxy fail as a whole (seen with VSM on the car)
+        const has = (n) => (entry.fields && entry.fields[n] && entry.fields[n].notifier) || (entry.events && entry.events[n]);
         const names = Object.keys(w.names).filter(has);
         const missing = Object.keys(w.names).filter((n) => !has(n));
         if (tries === 0) log(w.tag + ': service ' + entry.serviceId + ' inst ' + inst + ', ' + names.join(',') + (missing.length ? '; not in the car: ' + missing.join(',') : ''));
