@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -150,17 +150,23 @@ function strings(v, out) {   // every string (and enum name) in v
     return out;
 }
 
+function speedField(v) {   // the number itself, or a field named like a speed; never just the first number (counters, qualifiers)
+    if (isNum(v)) return v;
+    if (!v || typeof v !== 'object') return null;
+    const k = Object.keys(v).find((x) => /speed/i.test(x) && isNum(v[x]));
+    return k === undefined ? null : v[k];
+}
 // speed: SpeedAcceleration.vehicleSpeed (scale not known yet) checked against Vehicle2.statusCarSpeed2 (1/64 km/h, as bimmer-lab reads it)
 const sp = { raw: null, rawAt: 0, v2: null, v2At: 0, factor: 0, votes: {} };
 const FACTORS = [1, 1 / 64, 0.01, 0.1, 1 / 3.6, 3.6];
-function speedSrc() { return sp.factor ? 'vehicleSpeed x ' + sp.factor.toFixed(5) : (Date.now() - sp.v2At < 3000 ? 'statusCarSpeed2 (vehicleSpeed scale not settled)' : 'vehicleSpeed as km/h (not checked)'); }
+function speedSrc() { return sp.factor ? 'vehicleSpeed x ' + sp.factor.toFixed(5) : (Date.now() - sp.v2At < 3000 ? 'statusCarSpeed2 (vehicleSpeed scale not settled)' : 'none (0 shown)'); }
 function showSpeed() {
     const now = Date.now();
     let kmh;
+    // 0.3.1: vehicleSpeed only once its scale is learnt against statusCarSpeed2 (an unchecked field showed 0/5/10 parked)
     if (sp.factor && now - sp.rawAt < 3000) kmh = sp.raw * sp.factor;
     else if (now - sp.v2At < 3000) kmh = sp.v2;
-    else if (sp.raw !== null) kmh = sp.raw > 400 ? sp.raw / 64 : sp.raw;
-    else return;
+    else kmh = 0;
     last.speed = Math.max(0, kmh); apply('speed');
 }
 function learnFactor() {
@@ -220,7 +226,7 @@ const signals = require('./signals.js');
 const N = (name, fn) => (raw) => { note(name, raw); fn(raw); };
 signals.start([
     { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: {
-        vehicleSpeed: N('Speed.vehicleSpeed', (v) => { const x = pick(v, /speed/i); if (x === null) return; sp.raw = x; sp.rawAt = Date.now(); learnFactor(); showSpeed(); }) } },
+        vehicleSpeed: N('Speed.vehicleSpeed', (v) => { const x = speedField(v); if (x === null) return; sp.raw = x; sp.rawAt = Date.now(); learnFactor(); showSpeed(); }) } },
     { id: 'de.bmw.infotainment.vehicle.Vehicle2', tag: 'Veh2', names: {
         statusCarSpeed2: N('Veh2.statusCarSpeed2', (v) => { const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r === 65535) return; sp.v2 = r / 64; sp.v2At = Date.now(); learnFactor(); if (!sp.factor) showSpeed(); }) } },
     { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: {
