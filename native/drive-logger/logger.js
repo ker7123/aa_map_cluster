@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -49,6 +49,20 @@ const WANT = [
     { id: 'de.bmw.infotainment.misc.ComfortFunctionIuK', tag: 'IuK', names: { statusAmbientLightInteriorColour: 'all', statusAmbientLightInteriorUserSetting: 'all' } },
     { id: 'de.bmw.body.interiorillumination.AmbientLight', tag: 'Ambient', names: { ambientLightActive: 'all', brightnessAmbientLight: 'all',
         currentProgram: 'all', currentInteriorLightProfile: 'all', alertsAmbientLightActive: 'all', mModeAmbientLightActive: 'all' } },
+    // 0.2.0: cluster telltales and theme content that a custom theme covers (startup photo 2026-12-09)
+    { id: 'de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl', tag: 'TSD', names: { displaySpeedLimitAndNoPassingRestriction: 'all',
+        displayForesight: 1000, displayColorLabel: 'all', displayDriverAssistanceLongitudinal: 1000 } },
+    { id: 'de.bmw.infotainment.KombiInterface.2', tag: 'Kombi', names: { newCCMessage: 'all', ccList: 'all' } },
+    { id: 'de.bmw.infotainment.checkcontrol.CheckControlMaster', tag: 'CC', names: { basicList: 'all' } },
+    { id: 'de.bmw.infotainment.KombiIF', tag: 'KombiIF', names: { statusActiveCCMessage: 'all', statusMenuCCMessage: 'all', statusRangeTankStatus: 10000,
+        statusDrivingStyleDisplay: 5000, statusECORange: 5000 } },
+    { id: 'de.bmw.infrastructure.EnvironmentalInformation', tag: 'Env', names: { ExteriorTemperature: 10000 } },
+    { id: 'de.bmw.body.DoorsWindowsRoofMirrors', tag: 'Doors', names: { CentralLockingSystemAndPanelStatus: 'all', CentralLockingSystemAndPanelStatus2: 'all' } },
+    { id: 'de.bmw.body.drivinglight.LightswitchOperation', tag: 'LightSw', names: { foglightFront: 'all', foglightRear: 'all', mainLightswitchState: 'all' } },
+    { id: 'de.bmw.dass.BeltContactSeatOccupancy', tag: 'Belt', names: { StatusBeltContactSeatOccupying: 'all', StatusActivationSeatbeltReminder: 'all' } },
+    { id: 'de.bmw.infotainment.vehicle.TPMS', tag: 'TPMS', names: { statusTyresStatus: 'all', statusTyreState: 'all' } },
+    { id: 'de.bmw.infrastructure.VehicleInformation', tag: 'VehInfo', names: { StatusReverseGear: 'all', statusGearboxDrive: 'all' } },
+    { id: 'de.bmw.environmentalmodel.SignRecognitionFrontCamera', tag: 'SignCam', names: { TrafficSignRecognitionFrontCamera: 1000 } },
     // lane departure (cluster telltale)
     { id: 'de.bmw.environmentalmodel.LaneBoundaries', tag: 'Lane', names: { LaneChange: 1000 } }
 ];

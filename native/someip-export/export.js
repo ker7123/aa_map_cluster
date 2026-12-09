@@ -170,7 +170,7 @@ var driveSummary = 'DRIVE LOG: ';
     var names; try { names = fs.readdirSync(DRIVE_DIR).filter(function (n) { return /^drive-.*\.jsonl$/.test(n); }).sort(); }
     catch (e) { driveSummary += 'none (' + (exists('/var/opt/ker-drive-logger') ? e.code : 'logger not installed') + ')'; return; }
     var KEY = { 'Light.Indicators': 'turn', 'LCA.requestWarningSteeringWheelExteriorMirror': 'LCA', 'LCA.lateralCollisionAvoidanceQualifiers': 'LCAq',
-        'FASuS.statusDistanceSideProtectionLeft': 'sideL', 'VSM.displayEPBOperation': 'EPB', 'FES.statusFESDriveDynamics': 'mode', 'CDS.statusGearIndicator': 'gear' };
+        'FASuS.statusDistanceSideProtectionLeft': 'sideL', 'VSM.displayEPBOperation': 'EPB', 'FES.statusFESDriveDynamics': 'mode', 'CDS.statusGearIndicator': 'gear', 'Kombi.newCCMessage': 'cc', 'TSD.displaySpeedLimitAndNoPassingRestriction': 'sign' };
     var count = {}, ups = {}, bytes = 0, lines = 0;
     names.forEach(function (n) {
         var text; try { text = fs.readFileSync(path.join(DRIVE_DIR, n), 'utf8'); } catch (e) { return; }

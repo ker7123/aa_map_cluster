@@ -4,7 +4,7 @@
 2020 BMW G02 X4 M40i, MGU, iDrive 7 MainApp. Store source: ker7123/aa_map_cluster (main).
 
 ## Tools
-- `ker-drive-logger` 0.1.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
+- `ker-drive-logger` 0.2.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
   `/var/opt/ker-drive-logger/logs/drive-<boot time>.jsonl` (8 MB per file, 40 MB total, oldest removed).
   Line: `{"t": ms since start, "k": kind, "s": "Tag.name", "v": value, "spd": last speed}`; kinds: v value, up service reached
   (direct/generator), avail, n note, sum counts every 60 s, w wall clock every 5 min, start/stop.
@@ -19,6 +19,16 @@
 3. FAT32 USB stick in, Store: install `SOME/IP catalog -> USB` (1.2.0) -> photo of the red message -> upload the
    `mgu-export/drive-logs/` files.
 4. Uninstall the logger when the logs are in.
+
+## Telltales (startup photo 2026-12-09, Comfort, stock theme)
+- In the screen, drawn by the cluster above any theme (no signal needed): left column brake (!), tyre pressure, ABS, DSC;
+  right column parking brake (P), steering (!); bottom red seat belt / passenger airbag row.
+- LEDs outside the screen (never covered): green side lights; amber engine check, DSC OFF.
+- Theme content (gone when covered, our app draws what it needs): speed limit sign (30), check control text box, gear P,
+  drive mode text, outside temp, range, clock, battery icon, engine COLD, consumption gauge. Not in the photo
+  (need the drive): high beam / auto high beam, fog lights, Auto Hold (green A), ACC, lane assist.
+- Matching method: hazard lights once as a separator between each test (Indicators byte 1 = 03 is easy to find);
+  whatever changes between two separators belongs to that test.
 
 ## Known signals (this car)
 - Turn signals: `de.bmw.body.Light` 0x5532 `Indicators` event 0x8001 (Cluster Redline probe, 2026-12-02).
