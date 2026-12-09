@@ -1,0 +1,40 @@
+# Drive signal logger + ambient light app notes (ker7123, 2026-12-09)
+
+## Car
+2020 BMW G02 X4 M40i, MGU, iDrive 7 MainApp. Store source: ker7123/aa_map_cluster (main).
+
+## Tools
+- `ker-drive-logger` 0.1.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
+  `/var/opt/ker-drive-logger/logs/drive-<boot time>.jsonl` (8 MB per file, 40 MB total, oldest removed).
+  Line: `{"t": ms since start, "k": kind, "s": "Tag.name", "v": value, "spd": last speed}`; kinds: v value, up service reached
+  (direct/generator), avail, n note, sum counts every 60 s, w wall clock every 5 min, start/stop.
+- `ker-someip-export` 1.2.0: copies the logs to USB `mgu-export/drive-logs/`; red message starts with
+  `DRIVE LOG: files, KB, lines; turn n, LCA n, LCAq n, sideL n, EPB n, mode n, gear n; LCA service reached / NOT reached`.
+
+## Next drive (one trip is enough)
+1. Store: install `Drive signal logger` (stays installed, starts at every boot).
+2. Drive normally. On purpose, once each: left/right turn signal, hazards; a car in the blind spot (stage 1),
+   then turn signal toward it (stage 2); Auto Hold on/off at a stop; drive mode Eco / Comfort / Sport / Sport+;
+   PDC near a wall; reverse.
+3. FAT32 USB stick in, Store: install `SOME/IP catalog -> USB` (1.2.0) -> photo of the red message -> upload the
+   `mgu-export/drive-logs/` files.
+4. Uninstall the logger when the logs are in.
+
+## Known signals (this car)
+- Turn signals: `de.bmw.body.Light` 0x5532 `Indicators` event 0x8001 (Cluster Redline probe, 2026-12-02).
+  Byte 0: 00 off / 01 on. Byte 1: 01 left, 02 right, 03 hazards. Sent on change only, no flash phase -> the app makes the blink (~1.5 Hz).
+  `IndicatorSteeringColumn` 0x8005 = stalk position (04/08 left tip/full, 01/02 right), not needed.
+- Lane change warning (blind spot, mirror triangle; HUD shows it, colour changes with the turn signal on that side = stage 2):
+  `de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance` 0xd005, event `requestWarningSteeringWheelExteriorMirror` 0x8001,
+  field `lateralCollisionAvoidanceQualifiers` 0x8002. Not offered while parked (probe) -> expected only while driving. Byte meaning: from the drive log.
+- Side protection (ultrasonic, low speed): FASuS 0xb50e `statusDistanceSideProtectionLeft/Right` 0x8022/0x8023.
+- Auto Hold candidate: VehicleStabilizationManagement 0x7534 `displayEPBOperation`.
+
+## Ambient light app plan (own app, own use only)
+- Light control: only through the body controller (BDC) workshop jobs over the head unit's diagnostic gateway (UDS 2E DA 5E / 2E E3 D1,
+  per LIN module, colour shown up to 254 s). The car's `AmbientLight` 0xb09e service has settings only, no colour command.
+  IterioDev Ambient Light (iteriodev-comfort, PolyForm Strict: no copying or derived work) uses that route; write our own code from scratch.
+- Why the IterioDev app feels slow: every colour = sequential diagnostic writes per module, app caps at 4 updates/s, drive mode polled 1 s.
+  Ours: write only the zones that change (turn signal: that side's door line), event-driven inputs.
+- Behaviour draft: turn signal -> that side door line amber blink; LCA stage 1 -> amber steady; stage 2 -> red fast blink; off -> back to own colour.
+- Order: cluster app body first, then ambient light app.

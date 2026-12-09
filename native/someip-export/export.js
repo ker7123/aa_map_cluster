@@ -1,4 +1,4 @@
-// ker-someip-export 1.1.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 1.2.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 1.1.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 1.2.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -163,6 +163,30 @@ try {
         return k + ':' + (v.error ? 'x' : (v.available === true ? 'up' : v.available === false ? 'down' : '?')) + (vals.length ? '(' + vals.slice(0, 3).join(',') + ')' : '') + (heard.length ? '[' + heard.slice(0, 3).join(',') + ']' : '');
     }).join(' ');
 } catch (e) { camSummary += 'unreadable: ' + camRaw.slice(0, 120); }
+// 1.2.0: the drive logger's files (ker-drive-logger), copied to drive-logs/, with a count of the key signals
+var DRIVE_DIR = '/var/opt/ker-drive-logger/logs';
+var driveSummary = 'DRIVE LOG: ';
+(function () {
+    var names; try { names = fs.readdirSync(DRIVE_DIR).filter(function (n) { return /^drive-.*\.jsonl$/.test(n); }).sort(); }
+    catch (e) { driveSummary += 'none (' + (exists('/var/opt/ker-drive-logger') ? e.code : 'logger not installed') + ')'; return; }
+    var KEY = { 'Light.Indicators': 'turn', 'LCA.requestWarningSteeringWheelExteriorMirror': 'LCA', 'LCA.lateralCollisionAvoidanceQualifiers': 'LCAq',
+        'FASuS.statusDistanceSideProtectionLeft': 'sideL', 'VSM.displayEPBOperation': 'EPB', 'FES.statusFESDriveDynamics': 'mode', 'CDS.statusGearIndicator': 'gear' };
+    var count = {}, ups = {}, bytes = 0, lines = 0;
+    names.forEach(function (n) {
+        var text; try { text = fs.readFileSync(path.join(DRIVE_DIR, n), 'utf8'); } catch (e) { return; }
+        bytes += text.length;
+        if (text.length <= MAX) files.push(['drive-logs/' + n, Buffer.from(text, 'utf8')]);
+        text.split('\n').forEach(function (l) {
+            if (!l) return; lines++;
+            var m = /"k":"(\w+)","s":"([^"]+)"/.exec(l); if (!m) return;
+            if (m[1] === 'v' && KEY[m[2]]) count[KEY[m[2]]] = (count[KEY[m[2]]] || 0) + 1;
+            if (m[1] === 'up') ups[m[2]] = true;
+        });
+    });
+    driveSummary += names.length + ' files, ' + Math.round(bytes / 1024) + ' KB, ' + lines + ' lines; ' +
+        Object.keys(KEY).map(function (k) { return KEY[k] + ' ' + (count[KEY[k]] || 0); }).join(', ') +
+        '; LCA service ' + (ups.LCA ? 'reached' : 'NOT reached');
+})();
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));
@@ -183,7 +207,7 @@ others.forEach(function (mp) {
         if (cat && exists(old) && fs.readFileSync(old).equals(cat[1])) { fs.unlinkSync(old); cleaned.push(old); }
     } catch (e) {}
 });
-if (!mounts.length) done(camSummary + ' | MIRROR ' + mirrorState + ': ' + mirrorTail + ' | NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
+if (!mounts.length) done(driveSummary + ' | ' + camSummary + ' | MIRROR ' + mirrorState + ': ' + mirrorTail + ' | NO USB STICK FOUND' + (cleaned.length ? '; cleaned ' + cleaned.join(', ') : '') + '. mounts: ' + mountsSummary(), true);
 
 var ok = [], bad = [];
 // 0.6.0: the head unit mounts USB sticks read-only. Remount the stick (only the /dev/sd* one) read-write for the copy,
@@ -213,7 +237,7 @@ function snapReport() {
     });
     return parts.join('; ');
 }
-var snaps = camSummary + ' | MIRROR ' + mirrorState + ': ' + mirrorTail + ' | ' + snapReport();
+var snaps = driveSummary + ' | ' + camSummary + ' | MIRROR ' + mirrorState + ': ' + mirrorTail + ' | ' + snapReport();
 if (!ok.length) done('COPY FAILED: ' + bad.join(', ') + '. mounts: ' + mountsSummary(), true);
 // 0.5.0: success also ends as a "failed" install on purpose, so the Store shows where the files went.
 done(snaps + ' | OK (not an error): copied ' + files.length + ' files to ' + ok.join(', ') +

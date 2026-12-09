@@ -36,7 +36,7 @@
       "id": "ker-someip-export",
       "kind": "tool",
       "title": "SOME/IP catalog -> USB",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "path": "native/someip-export",
       "mguHmi": [
         "ID7"
@@ -60,6 +60,20 @@
         "mgu-deploy": "0.7.0",
         "cluster-render": "0.2.0",
         "carplay-map": "0.4.0"
+      }
+    },
+    {
+      "id": "ker-drive-logger",
+      "kind": "tool",
+      "title": "Drive signal logger",
+      "version": "0.1.0",
+      "path": "native/drive-logger",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "mgu-deploy": "0.7.0"
       }
     }
   ]

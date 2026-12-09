@@ -1,0 +1,14 @@
+[Unit]
+Description=ker-drive-logger 0.1.0: records car signals (listen only) for the cluster and ambient light apps
+RequiresMountsFor=/var/opt
+After=vsomeipd.service local-fs.target
+
+[Service]
+User=root
+ExecStart=/usr/bin/node /var/opt/ker-drive-logger/current/logger.js
+Restart=on-failure
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
