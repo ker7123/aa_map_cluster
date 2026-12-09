@@ -1,9 +1,9 @@
 {
   "id": "ker-someip-export",
   "kind": "tool",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "title": "SOME/IP catalog -> USB",
-  "description": "Run-once report tool. Read-only check of the camera video services and parking sensors (PDC), listening only, the AA mirror's state and signal history, the AA snapshots on the USB stick; copies the drive logger's files (drive-logs/), the SOME/IP catalog, logs and diagnostics to mgu-export/. Always ends with a message in red (on purpose; nothing stays installed). Changes nothing on the car.",
+  "description": "Run-once report tool. Read-only check of the camera video services and parking sensors (PDC), listening only, the AA mirror's state and signal history, the AA snapshots on the USB stick; copies the drive logger's files (drive-logs/), the custom cluster's status and log (cluster-app/, 1.3.0), the SOME/IP catalog, logs and diagnostics to mgu-export/. Always ends with a message in red (on purpose; nothing stays installed). Changes nothing on the car.",
   "mguHmi": [
     "ID7"
   ],

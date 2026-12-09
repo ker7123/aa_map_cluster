@@ -1,0 +1,83 @@
+{
+  "id": "ker-cluster",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Custom cluster (ker7123)",
+  "description": "Background service from boot. Draws ker7123's own cluster design (comfort) over the whole instrument cluster through cluster-render: speed plate, RPM band, engine temperature and fuel bars, speed, gear and drive mode. The stock warning lights stay on top. The Android Auto map of carplay-map shows in the map window when that tool runs (550,214 506x304). Reads car signals only (listens; nothing on the car is set). Uninstall to get the stock cluster back. Log: /var/opt/ker-cluster/log/cluster.log, signals seen: /var/opt/ker-cluster/status.txt.",
+  "mguHmi": [
+    "ID7"
+  ],
+  "uninstallable": true,
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "cluster-render": "0.9.4"
+  },
+  "files": [
+    {
+      "path": "cluster.js",
+      "mode": "0644"
+    },
+    {
+      "path": "gauges.js",
+      "mode": "0644"
+    },
+    {
+      "path": "signals.js",
+      "mode": "0644"
+    },
+    {
+      "path": "layout.json",
+      "mode": "0644"
+    },
+    {
+      "path": "band_mask.rgba8.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "band_patch.etc2",
+      "mode": "0644"
+    },
+    {
+      "path": "base.etc2",
+      "mode": "0644"
+    },
+    {
+      "path": "needles.rgba8.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "plate_mask.rgba8.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "plate_patch.etc2",
+      "mode": "0644"
+    },
+    {
+      "path": "sub_mask.rgba8.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "sub_patch.etc2",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "ker-cluster.service",
+      "from": "ker-cluster.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "ker-cluster.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "restart": [
+    "ker-cluster.service"
+  ],
+  "recmgr": [
+    "ker-cluster"
+  ]
+}

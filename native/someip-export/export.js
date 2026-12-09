@@ -1,4 +1,4 @@
-// ker-someip-export 1.2.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 1.3.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -44,7 +44,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 1.2.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 1.3.0, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));
@@ -194,6 +194,14 @@ var driveSummary = 'DRIVE LOG: ';
     var bytes = 0;
     names.forEach(function (n) { try { var b = fs.readFileSync(path.join(CD, n)); bytes += b.length; files.push(['drive-caps/' + n, b]); } catch (e) {} });
     driveSummary += '; caps ' + names.length + ' (' + Math.round(bytes / 1048576) + ' MB)';
+})();
+// 1.3.0: the custom cluster's (ker-cluster) signal check and log, copied to cluster-app/
+(function () {
+    var CD = '/var/opt/ker-cluster', got = [];
+    ['status.txt', 'log/cluster.log', 'log/cluster.log.1'].forEach(function (n) {
+        try { files.push(['cluster-app/' + n.replace('log/', ''), fs.readFileSync(path.join(CD, n))]); got.push(n); } catch (e) {}
+    });
+    driveSummary = 'CLUSTER APP: ' + (got.length ? got.length + ' files' : (exists(CD) ? 'no status yet' : 'not installed')) + ' | ' + driveSummary;
 })();
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
