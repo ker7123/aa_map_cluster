@@ -151,16 +151,17 @@ for m in MODES:
 
 # ---- shared
 L['assets']['plate_labels'] = etc2(np.concatenate([crop(load(n), Rl) for n in ['plateL_spd', 'plateL_rpm', 'plateLg_spd', 'plateLg_rpm']], axis=1), 'plate_labels')
-L['assets']['plate_mask'] = raw8(u8(np.stack([crop(fill_p, rp), np.zeros((rp[3], rp[2]), np.float32), crop(hh, rp), crop(ticks, rp)], -1)), 'plate_mask', 'rgba8')
+# masks as etc2 (pixel memory counts them once, a quarter of rgba8's twice); the channel whose edges matter most in alpha (EAC)
+L['assets']['plate_mask'] = etc2(u8(np.stack([crop(hh, rp), crop(ticks, rp), np.zeros((rp[3], rp[2]), np.float32), crop(fill_p, rp)], -1)), 'plate_mask')   # R hatch, G ticks, A fill
 above, trim, fill_b = alpha('above_band'), alpha('m_band_trim'), alpha('m_band_fill')
-L['assets']['band_mask'] = raw8(u8(np.stack([crop(fill_b, Lr), np.zeros((Lr[3], Lr[2]), np.float32), crop(1 - above, Lr), crop(trim, Lr)], -1)), 'band_mask', 'rgba8')
+L['assets']['band_mask'] = etc2(u8(np.stack([crop(fill_b, Lr), crop(trim, Lr), np.zeros((Lr[3], Lr[2]), np.float32), crop(1 - above, Lr)], -1)), 'band_mask')   # R fill, G trim, A vis
 L['assets']['ind'] = etc2(crop(load('ind_lit'), Ri), 'ind')
 fo, ff = alpha('m_oil_fill'), alpha('m_fuel_fill')
 rs = rect_of(union([bbox(fo), bbox(ff)]))
 fuel_zone = np.array(Image.fromarray(u8(ff)).filter(ImageFilter.MaxFilter(7))) / 255.0 > 0.01
 ps = np.where(fuel_zone[..., None], load('patch_fuel'), load('patch_oil'))
 L['assets']['sub_patch'] = etc2(crop(ps, rs), 'sub_patch')
-L['assets']['sub_mask'] = raw8(u8(np.stack([crop(np.maximum(fo, ff), rs), crop(fuel_zone.astype(np.float32), rs), np.zeros((rs[3], rs[2]), np.float32), np.zeros((rs[3], rs[2]), np.float32)], -1)), 'sub_mask', 'rgba8')
+L['assets']['sub_mask'] = etc2(u8(np.stack([crop(fuel_zone.astype(np.float32), rs), np.zeros((rs[3], rs[2]), np.float32), np.zeros((rs[3], rs[2]), np.float32), crop(np.maximum(fo, ff), rs)], -1)), 'sub_mask')   # R fuel zone, A fill
 
 # needles: the plate's, then the band's in blue, cyan and red
 def cut(img, b):
@@ -174,7 +175,7 @@ aw = int(np.ceil(max(r.shape[1] for r in rows) / 4) * 4); ah = int(np.ceil(sum(r
 atlas = np.zeros((ah, aw, 4), np.uint8); cells = []; y = 0
 for r in rows:
     atlas[y:y + r.shape[0], 0:r.shape[1]] = r; cells.append([0, y, r.shape[1], r.shape[0]]); y += r.shape[0] + 2
-L['assets']['needles'] = raw8(atlas, 'needles', 'rgba8')
+L['assets']['needles'] = etc2(atlas, 'needles')
 cell = lambda c: [c[0] / aw, c[1] / ah, c[2] / aw, c[3] / ah]
 
 for line in ThreadPoolExecutor(max_workers=max(2, os.cpu_count() or 2)).map(run_etc2, JOBS): print(line)

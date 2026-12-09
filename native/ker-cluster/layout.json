@@ -16,14 +16,14 @@
    "h": 476
   },
   "plate_mask": {
-   "file": "plate_mask.rgba8.gz",
-   "format": "rgba8",
+   "file": "plate_mask.etc2",
+   "format": "etc2rgba",
    "w": 524,
    "h": 612
   },
   "band_mask": {
-   "file": "band_mask.rgba8.gz",
-   "format": "rgba8",
+   "file": "band_mask.etc2",
+   "format": "etc2rgba",
    "w": 516,
    "h": 484
   },
@@ -40,14 +40,14 @@
    "h": 152
   },
   "sub_mask": {
-   "file": "sub_mask.rgba8.gz",
-   "format": "rgba8",
+   "file": "sub_mask.etc2",
+   "format": "etc2rgba",
    "w": 188,
    "h": 152
   },
   "needles": {
-   "file": "needles.rgba8.gz",
-   "format": "rgba8",
+   "file": "needles.etc2",
+   "format": "etc2rgba",
    "w": 208,
    "h": 296
   }

@@ -11,6 +11,10 @@ function onJson(m) {
     R.ops[m.op] = (R.ops[m.op] || 0) + 1;
     if (m.op === 'asset') {
         if (!(m.w >= 1 && m.w <= 2048 && m.h >= 1 && m.h <= 2048)) bad('asset size ' + m.w + 'x' + m.h);
+        // MOCK_PIX_MB: refuse an asset past this much pixel memory, as the service does when it is full
+        const cap = +process.env.MOCK_PIX_MB, want = /etc2/.test(m.format) ? m.w * m.h : m.w * m.h * (m.format === 'r8' ? 2 : 8);
+        let used = 0; R.assets.forEach((x) => { used += /etc2/.test(x.format) ? x.w * x.h : x.w * x.h * (x.format === 'r8' ? 2 : 8); });
+        if (cap && used + want > cap * 1048576) { R.refusedAssets = (R.refusedAssets || 0) + 1; R.send({ ev: 'error', op: 'asset', ref: m.ref, reason: "the service's pixel memory is full" }); return; }
         R.assets.set(m.ref, m);
         R.maxAssets = Math.max(R.maxAssets, R.assets.size + R.fonts);
         if (R.assets.size + R.fonts > 16) bad('more than 16 assets at once');
@@ -70,7 +74,7 @@ srv.listen(sock, () => console.log('mock cluster-render on ' + sock));
 setTimeout(() => {
     let pix = 0; R.assets.forEach((a) => { pix += /etc2/.test(a.format) ? (a.got || 0) : (a.got || 0) * 2; });
     console.log(JSON.stringify({ messages: R.msgs, bytes: R.bytes, ops: R.ops, assets: R.assets.size, layers: R.layers.size, frames: R.frames,
-        pixelMemoryMB: +(pix / 1048576).toFixed(2), maxPixelMemoryMB: +(R.maxPix / 1048576).toFixed(2), maxAssets: R.maxAssets, liveAssets: R.assets.size, animations: R.anims, lastTexts: R.texts.slice(-6) }, null, 1));
+        pixelMemoryMB: +(pix / 1048576).toFixed(2), maxPixelMemoryMB: +(R.maxPix / 1048576).toFixed(2), maxAssets: R.maxAssets, refusedAssets: R.refusedAssets || 0, liveAssets: R.assets.size, animations: R.anims, lastTexts: R.texts.slice(-6) }, null, 1));
     console.log(R.problems.length ? 'PROBLEMS:\n ' + R.problems.join('\n ') : 'no problems');
     process.exit(R.problems.length ? 1 : 0);
 }, secs * 1000);

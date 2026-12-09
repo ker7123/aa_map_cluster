@@ -59,12 +59,12 @@
             ' float y0 = ' + f(g.y0 - r[1]) + ', cap = ' + f(g.cap - r[1]) + ', k = ' + f(K) + ';\n' +
             ' float below = clamp(p.y - u_ny + 0.5, 0.0, 1.0);\n float d = abs(p.y - u_ny);\n' +
             ' vec3 col = vec3(0.0); float a = 0.0;\n' +
-            ' over(col, a, ' + v3(g.hatch) + ', m.b * clamp(1.0 - d/' + f(g.hatchR) + ', 0.0, 1.0));\n' +
-            ' vec4 gc = grad(clamp((y0 - p.y) / max(y0 - min(u_ny, cap), 1.0), 0.0, 1.0));\n over(col, a, gc.rgb, gc.a * m.r * below);\n' +
+            ' over(col, a, ' + v3(g.hatch) + ', m.r * clamp(1.0 - d/' + f(g.hatchR) + ', 0.0, 1.0));\n' +
+            ' vec4 gc = grad(clamp((y0 - p.y) / max(y0 - min(u_ny, cap), 1.0), 0.0, 1.0));\n over(col, a, gc.rgb, gc.a * m.a * below);\n' +
             ' vec4 pc = texture2D(u_patch, v_uv);\n over(col, a, pc.rgb, pc.a);\n' +
             ' vec2 rl = (p - vec2(u_lx, 0.0) - u_lrect.xy) / u_lrect.zw;\n float il = inbox(rl) * u_la;\n rl.x = clamp(rl.x, 0.002, 0.998);\n' +
             ' vec4 lc = texture2D(u_labels, vec2((rl.x + u_lset) * 0.25, rl.y));\n over(col, a, lc.rgb, lc.a * il);\n' +
-            ' over(col, a, vec3(0.0), m.a * below);\n' +
+            ' over(col, a, vec3(0.0), m.g * below);\n' +
             ' vec4 lg = texture2D(u_labels, vec2((rl.x + 2.0 + u_lset) * 0.25, rl.y));\n' +
             ' col += lg.rgb * lg.a * il * clamp(1.0 - d/' + f(g.glowR) + ', 0.0, 1.0);\n' +
             ' float dy = u_ny - y0;\n vec2 q = (p - vec2(-k*dy, dy) - u_nrest.xy) / u_nrest.zw;\n' +
@@ -90,10 +90,10 @@
             ' c = part(rr, 1.0); over(col, a, c.rgb, c.a);\n' +
             ' float dy = u_ny - y0;\n vec2 n = (q - vec2(-k*dy, dy) - u_nrest.xy) / u_nrest.zw;\n' +
             ' if (inbox(n) > 0.5) { vec4 nc = texture2D(u_needle, u_cell.xy + n*u_cell.zw); over(col, a, nc.rgb, nc.a); }\n' +
-            ' col *= m.a; a *= m.a;\n' +
+            ' col *= m.g; a *= m.g;\n' +
             ' vec2 rl = (p - vec2(u_lx, 0.0) - u_rest.xy) / u_rest.zw;\n c = part(rl, 2.0); over(col, a, c.rgb, c.a * u_la);\n' +
             ' c = part(rl, 3.0); col += c.rgb * c.a * u_la * clamp(1.0 - d/' + f(g.glowR) + ', 0.0, 1.0);\n' +
-            ' gl_FragColor = vec4(col, a) * m.b;\n}\n';
+            ' gl_FragColor = vec4(col, a) * m.a;\n}\n';
     }
 
     // SPORT+ shift lights: the lit picture from u_lvl down, blinking at the shift point
@@ -106,9 +106,9 @@
         return HEAD + 'uniform sampler2D u_patch;\nuniform sampler2D u_mask;\nuniform vec2 u_size;\nuniform float u_ty;\nuniform float u_fy;\n' + OVER +
             'void main(){\n vec2 p = v_uv*u_size;\n vec4 m = texture2D(u_mask, v_uv);\n' +
             ' float y0 = ' + f(g.y0 - g.rect[1]) + ', y1 = ' + f(g.y1 - g.rect[1]) + ';\n' +
-            ' float ny = mix(u_ty, u_fy, step(0.5, m.g));\n float below = clamp(p.y - ny + 0.5, 0.0, 1.0);\n' +
+            ' float ny = mix(u_ty, u_fy, step(0.5, m.r));\n float below = clamp(p.y - ny + 0.5, 0.0, 1.0);\n' +
             ' float t = clamp((y0 - p.y) / max(y0 - max(ny, y1), 1.0), 0.0, 1.0);\n' +
-            ' vec3 col = vec3(0.0); float a = 0.0;\n over(col, a, mix(' + v3(hex(g.grad[0][1])) + ', ' + v3(hex(g.grad[1][1])) + ', t), m.r * below);\n' +
+            ' vec3 col = vec3(0.0); float a = 0.0;\n over(col, a, mix(' + v3(hex(g.grad[0][1])) + ', ' + v3(hex(g.grad[1][1])) + ', t), m.a * below);\n' +
             ' vec4 pc = texture2D(u_patch, v_uv);\n over(col, a, pc.rgb, pc.a);\n gl_FragColor = vec4(col, a);\n}\n';
     }
 
@@ -275,6 +275,37 @@
          * the mode name fades out and in. The new mode's pictures are sent first (PRE_MS), the old ones dropped after. */
         const PRE_MS = 300, DUR = 600, MID = 300;
         let queued = null;
+        // without animation: the old mode's pictures dropped first, then the new ones sent (band and plate blank meanwhile)
+        function swap(to, tried) {
+            mode = to;
+            const Mt = L.modes[to];
+            log('mode ' + to + ' without animation (pixel memory)');
+            dropSet(tried);
+            // while the new pictures upload, the sheets show black and band / plate parts nothing (two 4x4 stand-ins)
+            const tiny = (rgba) => { const r = cr.asset({ target: T, format: 'rgba8', w: 4, h: 4, sampling: 'nearest' }); const px = new Uint8Array(64);
+                for (let i = 0; i < 16; i++) px.set(rgba, i * 4); cr.pixels(r, null, typeof Buffer !== 'undefined' ? Buffer.from(px) : px); return r; };
+            const black = tiny([0, 0, 0, 255]), clear = tiny([0, 0, 0, 0]);
+            [baseLo, baseHi].forEach((l) => cr.bind(l, 'u_tex', black));
+            cr.bind(band, 'u_band', clear); cr.bind(plate, 'u_patch', clear);
+            dropSet(cur);
+            setTimeout(() => {
+                cur = modeSet(to);
+                cr.bind(baseLo, 'u_tex', cur.base); cr.bind(baseHi, 'u_tex', cur.base);
+                hiAnim = cr.animate(baseHi, { property: 'uniform', name: 'u_alpha', anim: hiAnim, keys: '0:0' });
+                cr.bind(band, 'u_band', cur.band); palette(Mt.pal);
+                cr.bind(plate, 'u_patch', cur.plate_patch); lset(to);
+                say('mode', Mt.name);
+                indA.want = Mt.ind ? 1 : 0; indSeg = -1; indBlink = -1;
+                [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA].forEach((mv) => { if (mv.hold) mv.release(Date.now()); });
+                indA.set(indA.want, Date.now());
+                push();
+                setTimeout(() => {   // the stand-ins go once the new pictures are bound; only then the next change
+                    cr.drop(black); cr.drop(clear);
+                    busy = false;
+                    if (queued) { const q = queued; queued = null; change(q); }
+                }, 300);
+            }, 100);
+        }
         function change(to) {
             if (busy) { queued = to; return; }
             if (to === mode || !L.modes[to]) return;
@@ -288,12 +319,26 @@
             let ready = false, readyAt = 0;
             const probe = cr.effect({ target: T, klass: 'ambient', z: -1000, x: 0, y: 0, w: 1, h: 1, fs: FS_PROBE, contend: true, visible: visible });
             const onLayer = (ref, st) => { if (ref === probe && st === 'shown' && !ready) { ready = true; readyAt = Date.now(); log('mode pictures on the display after ' + (readyAt - t0) + ' ms'); } };
+            // 0.3.6: a picture the service refuses (its 16 MB of pixel memory is shared by every app: seen on the car with
+            // a HUD app running) means no two modes at once: then the old mode's pictures go first, no animation
+            let failed = false;
+            const mine = [next.base, next.plate_patch, next.band];
+            const onRefused = (op, ref, why) => { if (op === 'asset' && mine.indexOf(ref) >= 0) { failed = true; log('mode picture refused: ' + why); } };
+            cr.on('refused', onRefused);
+            if (mine.some((r) => !r)) failed = true;
             if (probe) { cr.bind(probe, 'u_a', next.base); cr.bind(probe, 'u_b', next.plate_patch); cr.bind(probe, 'u_c', next.band); cr.uniform(probe, 'u_k', [0]); cr.on('layer', onLayer); }
             else ready = true;
             const go = (fn) => {   // the pictures on the display (+150 ms), the panel ours (at least PRE_MS, at most 8 s)
                 const wait = () => {
                     const t = Date.now() - t0, ok = ready && Date.now() - readyAt >= 150 && t >= PRE_MS && canAnimate();
+                    if (failed && t >= 200) {
+                        if (cr.removeListener) { cr.removeListener('refused', onRefused); cr.removeListener('layer', onLayer); }
+                        if (probe) cr.drop(probe);
+                        swap(to, next);
+                        return;
+                    }
                     if (ok || t > 8000) {
+                        if (cr.removeListener) cr.removeListener('refused', onRefused);
                         if (!ok) log('mode change went ahead after ' + t + ' ms (pictures ' + (ready ? 'ready' : 'NOT ready') + ', panel ' + (canAnimate() ? 'ours' : 'not ours') + ')');
                         if (probe) { if (cr.removeListener) cr.removeListener('layer', onLayer); cr.drop(probe); }
                         fn();

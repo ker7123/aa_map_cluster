@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.3.5';
+const VERSION = '0.3.6';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -184,7 +184,7 @@ function showGear() {
 }
 
 // drive mode: FES.statusFESVehicleDynamicSwitchHMI.actualValueModeDrivingExperience (statusFESDriveDynamics, used in 0.3.0,
-// is each mode's setup and never changes with the button). Which SPORT_* name is SPORT+ is still to be seen on the car.
+// is each mode's setup and never changes with the button). Seen on the car (2026-12-09): COMFORT, SPORT_DYNAMIC, SPORT_INDIVIDUAL, SPORT_EXPERT, ECO_PRO_EFFICIENT, ECO_PRO_INDIVIDUAL.
 const MODES = { SPORT_DYNAMIC: 1, SPORT_EXPERT: 2, SPORT_INDIVIDUAL: 3, COMFORT: 4, COMFORT_PLUS: 5, COMFORT_INDIVIDUAL: 6, ECO_PRO_EFFICIENT: 7,
     ECO_PRO_PLUS: 8, ECO_PRO_INDIVIDUAL: 9, ADAPTIVE: 10, INITIALISIERUNG: 0, SIGNAL_UNBEFUELLT: 63 };
 const MODE_OF = { SPORT_DYNAMIC: 'sport', SPORT_INDIVIDUAL: 'sport', SPORT_EXPERT: 'sportp', COMFORT: 'comfort', COMFORT_PLUS: 'comfort',
