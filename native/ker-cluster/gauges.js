@@ -312,6 +312,12 @@
             }, PRE_MS);
         }
 
+        // BMW draws a black box over the plate (x 1406-1597, y 342-419) while a theme covers its gear letter in the bottom
+        // strip; bimmer-lab found it goes once that letter is left uncovered (their issue #5, X3). A cut-out leaves it open.
+        const GEAR_WIN = L.gearWindow || { x: 1380, y: 660, w: 80, h: 60 };
+        const cut = (on) => { if (typeof cr.cutout === 'function') cr.cutout(T, on ? GEAR_WIN : null, 1); };
+        cut(true);
+
         say('speed', '0'); say('gear', ''); say('mode', L.modes[mode].name);
         let lastSpeedText = 0, speedTimer = null, speedWant = '0';
         const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -332,7 +338,7 @@
             current() { return busy ? 'changing' : mode; },
             // all of the cluster on or off; with none of our layers visible, cluster-render gives the panel back to the
             // stock cluster after its linger (3 s)
-            show(on) { on = !!on; if (on === visible) return; visible = on; refs.forEach((r) => cr.set(r, { visible: on })); },
+            show(on) { on = !!on; if (on === visible) return; visible = on; refs.forEach((r) => cr.set(r, { visible: on })); cut(on); },
             spdIdx: spdIdx
         };
     }

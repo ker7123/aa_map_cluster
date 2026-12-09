@@ -58,7 +58,7 @@ const srv = net.createServer((c) => {
             R.msgs++; R.bytes += 4 + len;
             if (len > 5529664) bad('message over 5529664 bytes');
             if (type === 0x4A) { const m = JSON.parse(body.toString()); if (m.op === 'hello') send({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720,hud:800x480',
-                text: 1, render_state: 1, curves: 1, values: 1, samplers: 1, canvas: 1, host_layers: 1 }); else onJson(m); }
+                text: 1, cutout: 1, render_state: 1, curves: 1, values: 1, samplers: 1, canvas: 1, host_layers: 1 }); else onJson(m); }
             else if (type === 0x46) onFrame(body);
         }
     });

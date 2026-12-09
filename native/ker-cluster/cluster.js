@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.3.2';
+const VERSION = '0.3.3';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -48,7 +48,7 @@ let ctl = null;
 const last = { speed: 0, rpm: 0, temp: null, fuel: 0, gear: '', mode: 'comfort' };
 const apply = (k) => { if (ctl) ctl[k](last[k]); };
 cr.on('ready', () => {
-    log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts + ', render_state ' + !!cr.renderState + ', curves ' + !!cr.curves);
+    log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts + ', render_state ' + !!cr.renderState + ', curves ' + !!cr.curves + ', cutout ' + !!cr.cuts);
     if (ctl) return;   // a reconnect: the client made everything again by itself
     const text = cr.texts && textHelper ? { Font: textHelper.Font, Text: textHelper.Text, bytes: (b) => Buffer.from(b, 'base64') } : null;
     ctl = gauges.build(cr, L, load, text, log);
