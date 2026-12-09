@@ -84,3 +84,15 @@
 - The KOMBI draws warning and indicator lights itself, always on top. A theme does not draw them and cannot hide them; the design only has to leave room at their positions.
 - Positions: photograph the cluster during the bulb check at ignition-on, when all lights flash.
 - Optional: Check Control messages are readable (KombiIF 46363 standardCCMessage/extendedCCMessage; CheckControlMaster 46412 basicList).
+
+## Later plans (2026-12-09)
+
+- Control app: build on DSOGH/apps kit (MIT, fork of robertnisipeanu/idrive7-apps). It has a demo mode (built-in demo drive when there is no vehicle data) and preview.js (PC render with a stubbed head unit), so the app can be tested on a PC first. Replaces the plan to extend GPL carplay_map_toggle.
+- HUD signs:
+  1. The user turns off the stock HUD speed-limit info (it sometimes shows limits of roads not on the route).
+  2. Collect driving samples (USB snaps).
+  3. Cut only the sign from the AA capture: search the right column (x ~1062-1245), find the red ring or triangle by colour, check the shape, fill the inside into a mask, make everything else black (transparent on the HUD), feather 1 px, show after 2-3 frames, hold 1 s.
+  - Option: template-match Naver's fixed icons and digits, then redraw clean signs at HUD resolution.
+  - Others' samples: a separate tool that saves only the sign column (no map, no location), from a small separate public repo.
+- Auto Hold and other green indicators: cluster-preview shows whether they are drawn above the theme. Candidate signal: VehicleStabilizationManagement 30004 displayEPBOperation.
+- Turn snapshots off (--snap-usb) once the layout is final: the PNG encode every 10 s can stall frames.
