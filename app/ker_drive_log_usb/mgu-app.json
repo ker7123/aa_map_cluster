@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "ker_drive_log_usb",
+  "version": "0.1.0",
+  "tree": "ker_drive_log_usb@0.1.0",
+  "modules": [
+    "src/app.js",
+    "src/control.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging"
+  ]
+}

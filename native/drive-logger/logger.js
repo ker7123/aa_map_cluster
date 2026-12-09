@@ -2,11 +2,12 @@
 // Read-only: subscribes to notifications the car already broadcasts (no method is called, nothing is set).
 // Runs as a service from boot (root, Node 8). Logs only changes, one JSON line each, to /var/opt/ker-drive-logger/logs/.
 // ker-someip-export (1.2.0+) copies the logs to the USB stick.
+// 0.5.0: a control socket (/dev/shm/ker-drive-logger/ctl.sock) for the "Drive log -> USB" app: status and a copy button.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -221,10 +222,11 @@ setTimeout(() => discover((found) => {
 // read-only again (as carplay-map's snapshots do). A failed copy is tried again next time.
 const cp = require('child_process');
 const USB_DIR = 'ker-drive-log', USB_FIRST_MS = 60000, USB_EVERY_MS = 600000;
+const MOUNTS = process.env.DRIVE_LOG_MOUNTS || '/proc/mounts';
 function usbSticks() {
     const out = [];
     try {
-        fs.readFileSync('/proc/mounts', 'utf8').split('\n').forEach((l) => {
+        fs.readFileSync(MOUNTS, 'utf8').split('\n').forEach((l) => {
             const f = l.split(' '); if (f.length < 4 || f[0].indexOf('/dev/sd') !== 0 || f[1] === '/') return;
             const mp = f[1].replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8)));
             if (!out.some((x) => x.mp === mp)) out.push({ mp: mp, ro: (',' + f[3] + ',').indexOf(',ro,') >= 0 });
@@ -232,9 +234,11 @@ function usbSticks() {
     } catch (e) {}
     return out;
 }
+// Copies the files whose size differs on the stick, then checks every source file against the stick (size).
+// Returns { copied, total, ok } - ok = the stick holds every file at its current size.
 function copyNew(srcDir, dstDir, re) {
     let n = 0; let names = [];
-    try { names = fs.readdirSync(srcDir).filter((x) => re.test(x)); } catch (e) { return 0; }
+    try { names = fs.readdirSync(srcDir).filter((x) => re.test(x)); } catch (e) { return { copied: 0, total: 0, ok: 0 }; }
     mkdirs(dstDir);
     names.forEach((x) => {
         const src = path.join(srcDir, x), dst = path.join(dstDir, x);
@@ -243,26 +247,94 @@ function copyNew(srcDir, dstDir, re) {
         const data = fs.readFileSync(src), fd = fs.openSync(dst, 'w');
         fs.writeSync(fd, data, 0, data.length, 0); fs.fsyncSync(fd); fs.closeSync(fd); n++;
     });
-    return n;
+    let ok = 0;
+    names.forEach((x) => { try { if (fs.statSync(path.join(srcDir, x)).size === fs.statSync(path.join(dstDir, x)).size) ok++; } catch (e) {} });
+    return { copied: n, total: names.length, ok: ok };
 }
+let usbLast = null;   // { at, why, ok, text } - the last copy, for the app
 function usbSync(why) {
     const sticks = usbSticks();
-    if (!sticks.length) return;
+    if (!sticks.length) { if (why === 'button') usbLast = { at: Date.now(), why: why, ok: false, text: 'no USB stick found' }; return; }
     flush();
     sticks.forEach((st) => {
-        let remounted = false, msg = '';
+        let remounted = false, msg = '', good = false;
         try {
             if (st.ro) { cp.execFileSync('mount', ['-o', 'remount,rw', st.mp], { stdio: 'pipe', timeout: 15000 }); remounted = true; }
             const base = path.join(st.mp, USB_DIR);
             const a = copyNew(DATA, path.join(base, 'logs'), /^drive-.*\.jsonl$/);
             const b = copyNew(CAPS, path.join(base, 'caps'), /^cap-.*\.raw\.gz$/);
-            msg = 'logs ' + a + ', caps ' + b;
+            good = a.ok === a.total && b.ok === b.total;
+            msg = 'logs ' + a.ok + '/' + a.total + ', caps ' + b.ok + '/' + b.total + (good ? ' on USB' : ' - NOT all on USB');
         } catch (e) { msg = 'failed: ' + String(e.stderr || e.message).split('\n')[0]; }
         if (remounted) { try { cp.execFileSync('sync'); } catch (e) {} try { cp.execFileSync('mount', ['-o', 'remount,ro', st.mp], { stdio: 'pipe', timeout: 15000 }); } catch (e) { msg += '; back to ro failed'; } }
         line('usb', st.mp, msg, { why: why });
+        usbLast = { at: Date.now(), why: why, ok: good, text: msg };
     });
 }
 setTimeout(() => { usbSync('start'); setInterval(() => usbSync('every10min'), USB_EVERY_MS); }, USB_FIRST_MS);
+
+/* ------------------------------------------------------------------ 0.5.0: control socket for the app */
+// Newline-delimited JSON on a Unix socket, as carplay-map's control socket (group tm_oap_app, 0660):
+//   app -> logger  {"cmd":"status"} | {"cmd":"copy"}
+//   logger -> app  {"ev":"status", ...} on connect, after each command and every 2 s
+const CTL = process.env.DRIVE_LOG_CTL || '/dev/shm/ker-drive-logger/ctl.sock';
+let usbBusy = false;
+function groupGid(name) {
+    try { const l = fs.readFileSync('/etc/group', 'utf8').split('\n').find((x) => x.indexOf(name + ':') === 0); if (l) return parseInt(l.split(':')[2], 10) || -1; } catch (e) {}
+    return -1;
+}
+function dirFiles(dir, re) {
+    let n = 0, bytes = 0;
+    try { fs.readdirSync(dir).filter((x) => re.test(x)).forEach((x) => { n++; try { bytes += fs.statSync(path.join(dir, x)).size; } catch (e) {} }); } catch (e) {}
+    return { n: n, bytes: bytes };
+}
+function freeMB(mp) {
+    try { const out = String(cp.execFileSync('df', ['-k', mp], { stdio: 'pipe', timeout: 3000 })); const m = /\n\S+\s+\d+\s+\d+\s+(\d+)/.exec(out); return m ? Math.round(+m[1] / 1024) : -1; } catch (e) { return -1; }
+}
+function logged(re) { let n = 0; Object.keys(stats).forEach((k) => { if (re.test(k)) n += stats[k].logged; }); return n; }
+function statusObj() {
+    return {
+        ev: 'status', version: VERSION, upSec: Math.round((Date.now() - t0) / 1000), busy: usbBusy,
+        logs: dirFiles(DATA, /^drive-.*\.jsonl$/), caps: dirFiles(CAPS, /^cap-.*\.raw\.gz$/),
+        turn: logged(/^Light\.Indicators$/), lca: logged(/^LCA\./),
+        usb: usbSticks().map((st) => ({ mp: st.mp, ro: st.ro, freeMB: freeMB(st.mp) })),
+        last: usbLast ? Object.assign({ agoSec: Math.round((Date.now() - usbLast.at) / 1000) }, usbLast) : null
+    };
+}
+(function startControl() {
+    const net = require('net');
+    const clients = new Set();
+    const send = (sock, obj) => { try { sock.write(JSON.stringify(obj) + '\n'); } catch (e) {} };
+    const sendAll = () => { if (clients.size) { const s = statusObj(); clients.forEach((c) => send(c, s)); } };
+    const copy = () => {
+        if (usbBusy) return;
+        usbBusy = true; sendAll();
+        setTimeout(() => { try { usbSync('button'); } catch (e) { usbLast = { at: Date.now(), why: 'button', ok: false, text: 'failed: ' + e.message }; } usbBusy = false; sendAll(); }, 100);
+    };
+    mkdirs(path.dirname(CTL));
+    try { fs.unlinkSync(CTL); } catch (e) {}
+    const srv = net.createServer((sock) => {
+        clients.add(sock);
+        sock.on('error', () => {}); sock.on('close', () => clients.delete(sock));
+        let b = '';
+        sock.on('data', (d) => {
+            b += d.toString('utf8'); let i;
+            while ((i = b.indexOf('\n')) >= 0) {
+                const l = b.slice(0, i).trim(); b = b.slice(i + 1);
+                if (!l) continue;
+                let m; try { m = JSON.parse(l); } catch (e) { continue; }
+                if (m.cmd === 'copy') { line('n', 'app', 'copy button'); copy(); } else send(sock, statusObj());
+            }
+        });
+        send(sock, statusObj());
+    });
+    srv.on('error', (e) => note('control: ' + (e && e.message || e)));
+    srv.listen(CTL, () => {
+        try { const g = groupGid('tm_oap_app'); if (g >= 0) fs.chownSync(CTL, 0, g); fs.chmodSync(CTL, parseInt('660', 8)); } catch (e) { note('control perm: ' + (e && e.message || e)); }
+        note('control socket ' + CTL);
+    });
+    setInterval(sendAll, 2000);
+})();
 
 /* ------------------------------------------------------------------ SOME/IP */
 let someip = null, db = null, gen = null;

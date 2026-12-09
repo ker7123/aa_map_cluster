@@ -4,7 +4,7 @@
 2020 BMW G02 X4 M40i, MGU, iDrive 7 MainApp. Store source: ker7123/aa_map_cluster (main).
 
 ## Tools
-- `ker-drive-logger` 0.2.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
+- `ker-drive-logger` 0.5.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
   `/var/opt/ker-drive-logger/logs/drive-<boot time>.jsonl` (8 MB per file, 40 MB total, oldest removed).
   Line: `{"t": ms since start, "k": kind, "s": "Tag.name", "v": value, "spd": last speed}`; kinds: v value, up service reached
   (direct/generator), avail, n note, sum counts every 60 s, w wall clock every 5 min, start/stop.
@@ -15,14 +15,22 @@
 - Originals stay in /var/opt/ker-drive-logger. With a USB stick in, copies to `<stick>/ker-drive-log/logs` and `/caps`
   60 s after start and every 10 min (remount rw only for the copy, then ro). No export tool needed; export 1.2.0 still works.
 
-## Next drive (one trip is enough)
-1. Store: install `Drive signal logger` (stays installed, starts at every boot).
-2. Drive normally. On purpose, once each: left/right turn signal, hazards; a car in the blind spot (stage 1),
-   then turn signal toward it (stage 2); Auto Hold on/off at a stop; drive mode Eco / Comfort / Sport / Sport+;
-   PDC near a wall; reverse.
-3. FAT32 USB stick in, Store: install `SOME/IP catalog -> USB` (1.2.0) -> photo of the red message -> upload the
-   `mgu-export/drive-logs/` files.
-4. Uninstall the logger when the logs are in.
+## USB app (logger 0.5.0 + app `ker_drive_log_usb` 0.1.0, "Drive log -> USB")
+- Logger 0.5.0 opens `/dev/shm/ker-drive-logger/ctl.sock` (NDJSON, group tm_oap_app 0660, as carplay-map):
+  `{"cmd":"status"}` / `{"cmd":"copy"}` -> `{"ev":"status", version, upSec, busy, logs{n,bytes}, caps{n,bytes}, turn, lca,
+  usb[{mp,ro,freeMB}], last{agoSec,why,ok,text}}` on connect, after each command and every 2 s.
+- A copy now checks every source file against the stick (size): `logs a/b, caps c/d on USB` or `NOT all on USB`.
+- The app page (iDrive app list): recording minutes, file counts and size; turn signal / lane change warning counts;
+  USB found + free space; last copy result; button "Copy to USB now" (off while no stick, copying, or no logger).
+  Needs app-privacy (like Map on cluster). Test: `node app/ker_drive_log_usb/tools/test_control.js` (real logger, fake stick).
+
+## Today at the car (2026-12-09)
+1. Store: install `Drive signal logger` 0.5.0 and `Drive log -> USB` 0.1.0. FAT32 stick in.
+2. Parked: phone video of the cluster (60 fps, sound on): left 10 s, right 10 s, hazards 10 s.
+   Purpose: does `Indicators` byte 0 toggle with the flash (HUD flash matched the cluster)? Compare intervals, not clocks.
+3. Optional short drive: blind spot stage 1 / 2 on a multi-lane road, PDC / side protection in a car park, Auto Hold, drive modes.
+4. Open `Drive log -> USB`, press "Copy to USB now", wait for "Copied ...: OK", unplug. Upload the video + `ker-drive-log/`.
+5. Keep the logger installed until the drive items are done.
 
 ## Telltales (startup photo 2026-12-09, Comfort, stock theme)
 - In the screen, drawn by the cluster above any theme (no signal needed): left column brake (!), tyre pressure, ABS, DSC;
