@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -51,13 +51,16 @@ cr.on('ready', () => {
     log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts + ', render_state ' + !!cr.renderState + ', curves ' + !!cr.curves + ', cutout ' + !!cr.cuts);
     if (ctl) return;   // a reconnect: the client made everything again by itself
     const text = cr.texts && textHelper ? { Font: textHelper.Font, Text: textHelper.Text, bytes: (b) => Buffer.from(b, 'base64') } : null;
-    ctl = gauges.build(cr, L, load, text, log);
+    ctl = gauges.build(cr, L, load, text, log, { canAnimate: canAnimate });
     Object.keys(last).forEach(apply);
     ctl.show(enabled);
 });
 cr.on('refused', (op, ref, why) => log('refused ' + op + ' ' + ref + (why ? ': ' + why : '')));
 cr.on('layer', (ref, st, why) => { if (st !== 'shown') log('layer ' + ref + ' ' + st + (why ? ': ' + why : '')); });
-cr.on('target', (t, st) => log('target ' + t + ' ' + st));
+let panelState = 'idle', modeList = false, panelSince = 0;
+cr.on('target', (t, st) => { log('target ' + t + ' ' + st); if (t === 'panel') { if (st === 'shown' && panelState !== 'shown') panelSince = Date.now(); panelState = st; } });
+// a mode change animates only while the panel is shown, BMW's drive mode list is gone and 300 ms have passed since
+const canAnimate = () => panelState === 'shown' && !modeList && Date.now() - panelSince > 300;
 cr.on('error', (e) => log('error ' + (e && e.message || JSON.stringify(e))));
 cr.on('quarantine', (why) => log('quarantine: ' + why));
 cr.connect();
@@ -220,7 +223,11 @@ signals.start([
             const prog = v && enumOf(v.displayProgramGearbox, PROG);
             if (prog && prog !== 'SIGNAL_UNGUELTIG' && Date.now() - gb.at > 2000) { gb.prog = prog; showGear(); } }) } },
     { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: {
-        statusFESVehicleDynamicSwitchHMI: N('FES.statusFESVehicleDynamicSwitchHMI', (v) => { const m = modeOf(v); if (m && m !== last.mode) { last.mode = m; apply('mode'); } }) } },
+        statusFESVehicleDynamicSwitchHMI: N('FES.statusFESVehicleDynamicSwitchHMI', (v) => {
+            const list = v && enumOf(v.requestSwitchDrivingExperienceInstrumentPackDisplay, { KOMBI_LISTE_NICHT_ANZEIGEN: 0, KOMBI_LISTE_ANZEIGEN: 1, INITIALISIERUNG: 2, SIGNAL_UNGUELTIG: 3 });
+            const was = modeList; modeList = list === 'KOMBI_LISTE_ANZEIGEN';
+            if (modeList !== was) { if (!modeList) panelSince = Date.now(); log('BMW drive mode list ' + (modeList ? 'shown' : 'gone')); }
+            const m = modeOf(v); if (m && m !== last.mode) { last.mode = m; apply('mode'); } }) } },
     { id: 'de.bmw.infotainment.KombiIF', tag: 'KombiIF', names: {
         statusRangeTankStatus: N('KombiIF.statusRangeTankStatus', (v) => {   // litres (255 = none; checked: 21 L, range 221 km)
             const l = v && v.fluidLevelFuelTank;

@@ -144,8 +144,11 @@
 
     /* cr: a ClusterRender (or the PC stand-in). L: layout.json. load(name) -> { format, w, h, data }: a shared asset by its
      * name in L.assets, or a mode's as 'mode/<mode>/<base|plate_patch|band>'. text: { Font, Text, bytes } or null. */
-    function build(cr, L, load, text, log) {
+    function build(cr, L, load, text, log, opts) {
         log = log || function () {};
+        // opts.canAnimate(): false while the cluster does not show us (BMW's drive mode list over the panel, a lock);
+        // a mode change waits for it, so its animation is seen (0.3.4)
+        const canAnimate = (opts && opts.canAnimate) || function () { return true; };
         const T = 'panel', K = L.K;
         const curves = cr.curves !== false;
         const EASE = curves ? 'ease_in_out' : 'linear';
@@ -277,7 +280,12 @@
             busy = true;
             const from = mode, next = modeSet(to);
             log('mode ' + from + ' -> ' + to);
-            setTimeout(() => {
+            const t0 = Date.now();
+            const go = (fn) => {   // at least PRE_MS (the pictures upload), then once the panel is ours again (at most 8 s)
+                const wait = () => { const t = Date.now() - t0; if (t >= PRE_MS && (canAnimate() || t > 8000)) { if (t > PRE_MS + 50) log('mode change waited ' + t + ' ms'); fn(); } else setTimeout(wait, 50); };
+                setTimeout(wait, 50);
+            };
+            go(() => {
                 const now = Date.now(), Mf = L.modes[from], Mt = L.modes[to];
                 // fills and needles to 0 and back (the value then is where the new role's needle goes)
                 plateNy.keys([[0, plateNy.at(now)], [270, py0], [330, py0], [DUR, plateY(to)]], EASE, now);
@@ -309,7 +317,7 @@
                     }, 150);
                     void t;
                 }, DUR + 300);
-            }, PRE_MS);
+            });
         }
 
         // BMW draws a black box over the plate (x 1406-1597, y 342-419) while a theme covers its gear letter in the bottom
