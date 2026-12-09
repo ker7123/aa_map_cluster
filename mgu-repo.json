@@ -66,7 +66,7 @@
       "id": "ker-drive-logger",
       "kind": "tool",
       "title": "Drive signal logger",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "path": "native/drive-logger",
       "mguHmi": [
         "ID7"
@@ -80,7 +80,7 @@
       "id": "ker_drive_log_usb",
       "kind": "app",
       "title": "Drive log \u2192 USB",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "path": "app/ker_drive_log_usb",
       "build": "unit",
       "mguHmi": [
@@ -88,7 +88,7 @@
       ],
       "uninstallable": true,
       "requires": {
-        "ker-drive-logger": "0.5.0",
+        "ker-drive-logger": "0.6.0",
         "app-privacy": "1.0.0"
       }
     }

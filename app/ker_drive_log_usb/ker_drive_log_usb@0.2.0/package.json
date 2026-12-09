@@ -1,6 +1,6 @@
 {
   "name": "ker_drive_log_usb",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows whether the drive signal logger is recording and whether a USB stick is found, and copies the logs and captures to the stick with one button",
   "private": false,
   "main": "javascript/runner.js",

@@ -31,7 +31,7 @@ const ctlPath = path.join(T, 'ctl', 'ctl.sock');
 })();
 
 const env = Object.assign({}, process.env, { DRIVE_LOG_DIR: path.join(T, 'logs'), DRIVE_LOG_MOUNTS: mounts,
-    DRIVE_LOG_CTL: ctlPath, DRIVE_LOG_GRABBER: '/bin/false', DRIVE_LOG_SOMEIP: '/nonexistent' });
+    DRIVE_LOG_CTL: ctlPath, DRIVE_LOG_GRABBER: '/bin/false', DRIVE_LOG_CENTER: path.join(T, 'center'), DRIVE_LOG_SOMEIP: '/nonexistent' });
 const child = spawn(process.execPath, [LOGGER], { env: env, stdio: 'ignore' });
 const c = new LogUsbControl({ ctlPath: ctlPath, retryMs: 200 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -40,7 +40,7 @@ const until = (fn, ms, what) => new Promise((res, rej) => {
     const tick = () => { if (fn()) res(); else if (Date.now() - t0 > ms) rej(new Error('timeout: ' + what)); else setTimeout(tick, 50); };
     tick();
 });
-const show = (tag) => console.log(`[${tag}]\n  ${c.loggerText()}\n  ${c.signalsText()}\n  ${c.usbText()}\n  ${c.lastText()}\n  button: ${c.buttonText()} (${c.canCopy() ? 'enabled' : 'disabled'})`);
+const show = (tag) => console.log(`[${tag}]\n  ${c.loggerText()}\n  ${c.picsText()}\n  ${c.signalsText()}\n  ${c.usbText()}\n  ${c.lastText()}\n  button: ${c.buttonText()} (${c.canCopy() ? 'enabled' : 'disabled'})`);
 
 (async () => {
     c.open();
@@ -60,7 +60,7 @@ const show = (tag) => console.log(`[${tag}]\n  ${c.loggerText()}\n  ${c.signalsT
     assert.strictEqual(c.canCopy(), false, 'no double press');
     await until(() => !c.busy() && c.status.last, 8000, 'copy done');
     show('after copy');
-    assert.ok(/^Copied just now: OK, logs 1\/1, pictures 1\/1$/.test(c.lastText()), c.lastText());
+    assert.ok(/^Copied just now: OK, logs 1\/1, cluster 1\/1, screen \d+\/\d+$/.test(c.lastText()), c.lastText());
     assert.ok(fs.existsSync(path.join(T, 'usb', 'ker-drive-log', 'caps', 'cap-1.raw.gz')));
     assert.strictEqual(fs.readdirSync(path.join(T, 'usb', 'ker-drive-log', 'logs')).length, 1);
     console.log('test_control: all passed');

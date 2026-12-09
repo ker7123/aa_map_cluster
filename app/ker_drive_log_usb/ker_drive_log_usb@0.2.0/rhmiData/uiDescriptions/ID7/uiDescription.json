@@ -45,6 +45,28 @@
             }
           ]
         },
+        "24": {
+          "type": "label",
+          "name": "kdPics",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": " ",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "21": {
           "type": "label",
           "name": "kdSignals",

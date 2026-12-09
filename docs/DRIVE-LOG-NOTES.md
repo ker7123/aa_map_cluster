@@ -4,7 +4,7 @@
 2020 BMW G02 X4 M40i, MGU, iDrive 7 MainApp. Store source: ker7123/aa_map_cluster (main).
 
 ## Tools
-- `ker-drive-logger` 0.5.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
+- `ker-drive-logger` 0.6.0 (native/drive-logger): background service from boot. Listens only. Logs changes as JSON lines to
   `/var/opt/ker-drive-logger/logs/drive-<boot time>.jsonl` (8 MB per file, 40 MB total, oldest removed).
   Line: `{"t": ms since start, "k": kind, "s": "Tag.name", "v": value, "spd": last speed}`; kinds: v value, up service reached
   (direct/generator), avail, n note, sum counts every 60 s, w wall clock every 5 min, start/stop.
@@ -15,7 +15,15 @@
 - Originals stay in /var/opt/ker-drive-logger. With a USB stick in, copies to `<stick>/ker-drive-log/logs` and `/caps`
   60 s after start and every 10 min (remount rw only for the copy, then ro). No export tool needed; export 1.2.0 still works.
 
-## USB app (logger 0.5.0 + app `ker_drive_log_usb` 0.1.0, "Drive log -> USB")
+## Centre screen (logger 0.6.0)
+- Whole centre screen (`winston-grabber -s center`, RGBA 1920x720) every 10 s while moving, saved only when the picture
+  changed, gzipped off the event loop: `/var/opt/ker-drive-logger/center/scr-<boot>-<sec>.raw.gz`, 300 MB ring, none below
+  300 MB free. For the Naver sign samples (HUD) and the map position. Phone notifications on screen are captured too.
+- Fuel: already in `KombiIF.statusRangeTankStatus` (`fluidLevelFuelTank` litres, 255 = none; `range` km, 4095 = none;
+  bimmer-lab cluster_themes reads it the same way). High beam: no known name; 0.6.0 subscribes a few guesses (Light, LightSw).
+- TPMS pressures are not notified by the car (other apps poll them) - this logger only listens, so expect none.
+
+## USB app (logger 0.5.0+ + app `ker_drive_log_usb`, "Drive log -> USB"; 0.2.0 needs logger 0.6.0)
 - Logger 0.5.0 opens `/dev/shm/ker-drive-logger/ctl.sock` (NDJSON, group tm_oap_app 0660, as carplay-map):
   `{"cmd":"status"}` / `{"cmd":"copy"}` -> `{"ev":"status", version, upSec, busy, logs{n,bytes}, caps{n,bytes}, turn, lca,
   usb[{mp,ro,freeMB}], last{agoSec,why,ok,text}}` on connect, after each command and every 2 s.
@@ -25,7 +33,7 @@
   Needs app-privacy (like Map on cluster). Test: `node app/ker_drive_log_usb/tools/test_control.js` (real logger, fake stick).
 
 ## Today at the car (2026-12-09)
-1. Store: install `Drive signal logger` 0.5.0 and `Drive log -> USB` 0.1.0. FAT32 stick in.
+1. Store: install `Drive signal logger` 0.6.0 and `Drive log -> USB` 0.2.0. FAT32 stick in.
 2. Parked: phone video of the cluster (60 fps, sound on): left 10 s, right 10 s, hazards 10 s.
    Purpose: does `Indicators` byte 0 toggle with the flash (HUD flash matched the cluster)? Compare intervals, not clocks.
 3. Optional short drive: blind spot stage 1 / 2 on a multi-lane road, PDC / side protection in a car park, Auto Hold, drive modes.

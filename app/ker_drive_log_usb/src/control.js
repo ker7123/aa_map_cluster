@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // LineSocket: Copyright (C) 2026 Isaak (from carplay_map_toggle/src/control.js, unchanged)
 /**
- * control - the "Drive log -> USB" app's client of ker-drive-logger's control socket (0.5.0+).
+ * control - the "Drive log -> USB" app's client of ker-drive-logger's control socket (0.6.0+).
  *
  *   app    -> logger  {"cmd":"status"} | {"cmd":"copy"}
  *   logger -> app     {"ev":"status", version, upSec, busy,
- *                      logs:{n,bytes}, caps:{n,bytes}, turn, lca,
+ *                      logs:{n,bytes}, caps:{n,bytes}, center:{n,bytes}, turn, lca,
  *                      usb:[{mp, ro, freeMB}], last:{agoSec, why, ok, text}|null}
  *                     (on connect, after each command and every 2 s)
  *
- * LogUsbControl turns the status into the page's four lines and the button state.
+ * LogUsbControl turns the status into the page's five lines and the button state.
  */
 'use strict';
 
@@ -210,20 +210,28 @@ class LogUsbControl extends EventEmitter {
             return 'Connecting to the logger…';
         }
         if (!this.ctl.connected()) {
-            return 'Logger not running (install Drive signal logger 0.5.0)';
+            return 'Logger not running (install Drive signal logger 0.6.0)';
         }
         const s = this.status;
         const min = Math.floor((s.upSec || 0) / 60);
         const logs = s.logs || {};
-        const caps = s.caps || {};
-        return `Recording ${min} min · ${plural(logs.n || 0, 'log')} ${mb(logs.bytes)} · ${plural(caps.n || 0, 'picture')}`;
+        return `Recording ${min} min · ${plural(logs.n || 0, 'log')} (${mb(logs.bytes)})`;
+    }
+
+    picsText() {
+        if (!this.connected()) {
+            return ' ';
+        }
+        const caps = this.status.caps || {};
+        const center = this.status.center || {};
+        return `Pictures: cluster ${caps.n || 0} · screen ${center.n || 0} (${mb(center.bytes)})`;
     }
 
     signalsText() {
         if (!this.connected()) {
             return ' ';
         }
-        return `Turn signal ${this.status.turn || 0} · Lane change warning ${this.status.lca || 0}`;
+        return `Signals: turn ${this.status.turn || 0} · lane change warning ${this.status.lca || 0}`;
     }
 
     usbText() {
@@ -251,7 +259,7 @@ class LogUsbControl extends EventEmitter {
         }
         const when = ago(l.agoSec || 0);
         if (l.ok) {
-            return `Copied ${when}: OK, ${l.text.replace(' on USB', '').replace('caps', 'pictures')}`;
+            return `Copied ${when}: OK, ${l.text.replace(' on USB', '').replace('caps', 'cluster').replace('screens', 'screen')}`;
         }
         return `Copy ${when} FAILED: ${l.text}`;
     }

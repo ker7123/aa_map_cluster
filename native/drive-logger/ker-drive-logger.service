@@ -1,5 +1,5 @@
 [Unit]
-Description=ker-drive-logger 0.5.0: records car signals (listen only) for the cluster and ambient light apps
+Description=ker-drive-logger 0.6.0: records car signals (listen only) for the cluster and ambient light apps
 RequiresMountsFor=/var/opt
 After=vsomeipd.service winston.service local-fs.target
 

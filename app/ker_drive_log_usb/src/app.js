@@ -6,7 +6,7 @@
  * the logs and captures to the stick with one button (the logger checks every file
  * is on the stick afterwards).
  *
- * One LT_State_Wide page: a title, four status lines and the copy button. The app
+ * One LT_State_Wide page: a title, five status lines and the copy button. The app
  * connects the logger's control socket while its page is visible. As in
  * ker_drive_log_usb (ID7 caveat), rows change TEXT and ENABLED state only, never
  * visibility.
@@ -20,7 +20,7 @@ const { LogUsbControl } = require('./control.js');
 const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_KerDriveLogUsb';
-const LINES = ['kdLogger', 'kdSignals', 'kdUsb', 'kdLast'];
+const LINES = ['kdLogger', 'kdPics', 'kdSignals', 'kdUsb', 'kdLast'];
 const COPY_NAME = 'kdCopy';
 const PRESS_DEDUPE_MS = 400;
 
@@ -258,7 +258,7 @@ class KerDriveLogUsbApp extends OnlineApp {
             return;
         }
         const c = this._control;
-        const texts = [c.loggerText(), c.signalsText(), c.usbText(), c.lastText()];
+        const texts = [c.loggerText(), c.picsText(), c.signalsText(), c.usbText(), c.lastText()];
         LINES.forEach((name, i) => this._write(name, texts[i]));
         this._write(COPY_NAME, c.buttonText());
         /* Never hide the button (ID7 caveat); disable it while a copy cannot start. */

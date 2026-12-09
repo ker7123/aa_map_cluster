@@ -2,12 +2,13 @@
 // Read-only: subscribes to notifications the car already broadcasts (no method is called, nothing is set).
 // Runs as a service from boot (root, Node 8). Logs only changes, one JSON line each, to /var/opt/ker-drive-logger/logs/.
 // ker-someip-export (1.2.0+) copies the logs to the USB stick.
+// 0.6.0: centre screen captures (Android Auto map / Naver signs) and more high beam name guesses.
 // 0.5.0: a control socket (/dev/shm/ker-drive-logger/ctl.sock) for the "Drive log -> USB" app: status and a copy button.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -21,7 +22,9 @@ const SUMMARY_MS = 60000;
 const WANT = [
     // turn signals (ambient light app) - verified on this car 2026-12-02 (Cluster Redline probe)
     { id: 'de.bmw.body.Light', tag: 'Light', names: { Indicators: 'all', IndicatorSteeringColumn: 'all', IndicatorSteeringColumnComplete: 'all',
-        StatusFunctionsIndicators: 'all', StatusFunctionsIndicators2: 'all', LowBeam: 'all', statusOperationLightExterior: 'all' } },
+        StatusFunctionsIndicators: 'all', StatusFunctionsIndicators2: 'all', LowBeam: 'all', statusOperationLightExterior: 'all',
+        // 0.6.0: high beam / auto high beam - name guesses (a name the car lacks is skipped and noted)
+        HighBeam: 'all', HighBeamAssistant: 'all', StatusHighBeam: 'all', statusHighBeam: 'all', HighBeamAssist: 'all', MainBeam: 'all' } },
     // lane change warning (mirror triangle, blind spot): stage 1 car beside, stage 2 with the turn signal on
     { id: 'de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance', tag: 'LCA',
         names: { requestWarningSteeringWheelExteriorMirror: 'all', lateralCollisionAvoidanceQualifiers: 'all' } },
@@ -59,7 +62,8 @@ const WANT = [
         statusDrivingStyleDisplay: 5000, statusECORange: 5000 } },
     { id: 'de.bmw.infrastructure.EnvironmentalInformation', tag: 'Env', names: { ExteriorTemperature: 10000 } },
     { id: 'de.bmw.body.DoorsWindowsRoofMirrors', tag: 'Doors', names: { CentralLockingSystemAndPanelStatus: 'all', CentralLockingSystemAndPanelStatus2: 'all' } },
-    { id: 'de.bmw.body.drivinglight.LightswitchOperation', tag: 'LightSw', names: { foglightFront: 'all', foglightRear: 'all', mainLightswitchState: 'all' } },
+    { id: 'de.bmw.body.drivinglight.LightswitchOperation', tag: 'LightSw', names: { foglightFront: 'all', foglightRear: 'all', mainLightswitchState: 'all',
+        highBeam: 'all', highBeamAssistant: 'all', headlightFlasher: 'all', statusHighBeamAssistant: 'all' } },
     { id: 'de.bmw.dass.BeltContactSeatOccupancy', tag: 'Belt', names: { StatusBeltContactSeatOccupying: 'all', StatusActivationSeatbeltReminder: 'all' } },
     { id: 'de.bmw.infotainment.vehicle.TPMS', tag: 'TPMS', names: { statusTyresStatus: 'all', statusTyreState: 'all' } },
     { id: 'de.bmw.infrastructure.VehicleInformation', tag: 'VehInfo', names: { StatusReverseGear: 'all', statusGearboxDrive: 'all' } },
@@ -215,6 +219,50 @@ setTimeout(() => discover((found) => {
     setTimeout(() => capture('start45s'), 40000);
 }), 3000);
 
+/* ------------------------------------------------------------------ 0.6.0: centre screen captures */
+// For the Naver speed limit / camera sign samples (HUD) and the map position: the whole centre screen every 10 s while
+// the car moves, kept only when the picture changed. Raw RGBA gzipped (off the event loop) in /var/opt/ker-drive-logger/center,
+// 300 MB at most (oldest removed), none below 300 MB free. Copied to <stick>/ker-drive-log/center with the rest.
+const CENTER = process.env.DRIVE_LOG_CENTER || path.join(path.dirname(DATA), 'center');
+const CENTER_EVERY_MS = 10000, CENTER_TOTAL = 300 * 1024 * 1024;
+let centerBusy = false, centerSig = null, centerCount = 0;
+try { mkdirs(CENTER); } catch (e) {}
+function moving() {
+    const v = ctx.spd; let n = typeof v === 'number' ? v : NaN;
+    if (v && typeof v === 'object') { const k = Object.keys(v).find((x) => typeof v[x] === 'number'); if (k) n = v[k]; }
+    return isNaN(n) ? true : n > 0;   // speed unknown -> capture anyway (the picture check drops repeats)
+}
+function sigOf(buf) { let h = 0; for (let i = 0; i < buf.length; i += 997) h = (h * 31 + buf[i]) | 0; return h + ':' + buf.length; }
+function centerPrune() {
+    try {
+        const names = fs.readdirSync(CENTER).filter((n) => /^scr-.*\.raw\.gz$/.test(n)).sort();
+        let total = 0; const sizes = names.map((n) => { const z = fs.statSync(path.join(CENTER, n)).size; total += z; return z; });
+        for (let i = 0; i < names.length && total > CENTER_TOTAL; i++) { fs.unlinkSync(path.join(CENTER, names[i])); total -= sizes[i]; }
+    } catch (e) {}
+}
+function centerShot() {
+    if (centerBusy || !moving()) return;
+    centerBusy = true;
+    freeKB((kb) => {
+        if (kb >= 0 && kb < FREE_MIN_KB) { centerBusy = false; return; }
+        const tmp = path.join(CENTER, '.scr.raw');
+        grabOne('center', tmp, (size, out) => {
+            let buf = null; try { buf = size ? fs.readFileSync(tmp) : null; } catch (e) {}
+            try { fs.unlinkSync(tmp); } catch (e) {}
+            if (!buf) { if (centerCount === 0) line('scr', 'grab failed', out); centerBusy = false; return; }
+            const sig = sigOf(buf);
+            if (sig === centerSig) { centerBusy = false; return; }   // same picture: nothing new
+            centerSig = sig;
+            const t = Date.now() - t0, name = 'scr-' + session + '-' + ('000000' + Math.round(t / 1000)).slice(-6) + '.raw.gz';
+            zlib.gzip(buf, { level: 3 }, (err, gz) => {
+                if (!err) { try { fs.writeFileSync(path.join(CENTER, name), gz); centerCount++; line('scr', name, { size: size, dims: dims(size), gz: gz.length, spd: ctx.spd }); centerPrune(); } catch (e) { line('scr', 'save failed', e.message); } }
+                centerBusy = false;
+            });
+        });
+    });
+}
+setTimeout(() => { centerShot(); setInterval(centerShot, +process.env.DRIVE_LOG_CENTER_EVERY || CENTER_EVERY_MS); }, +process.env.DRIVE_LOG_CENTER_FIRST || 30000);
+
 
 /* ------------------------------------------------------------------ 0.4.0: copy to a plugged-in USB stick */
 // The originals stay on the head unit. When a USB disk (/dev/sd*) is mounted, the logs and captures are copied to
@@ -263,8 +311,9 @@ function usbSync(why) {
             const base = path.join(st.mp, USB_DIR);
             const a = copyNew(DATA, path.join(base, 'logs'), /^drive-.*\.jsonl$/);
             const b = copyNew(CAPS, path.join(base, 'caps'), /^cap-.*\.raw\.gz$/);
-            good = a.ok === a.total && b.ok === b.total;
-            msg = 'logs ' + a.ok + '/' + a.total + ', caps ' + b.ok + '/' + b.total + (good ? ' on USB' : ' - NOT all on USB');
+            const c = copyNew(CENTER, path.join(base, 'center'), /^scr-.*\.raw\.gz$/);
+            good = a.ok === a.total && b.ok === b.total && c.ok === c.total;
+            msg = 'logs ' + a.ok + '/' + a.total + ', caps ' + b.ok + '/' + b.total + ', screens ' + c.ok + '/' + c.total + (good ? ' on USB' : ' - NOT all on USB');
         } catch (e) { msg = 'failed: ' + String(e.stderr || e.message).split('\n')[0]; }
         if (remounted) { try { cp.execFileSync('sync'); } catch (e) {} try { cp.execFileSync('mount', ['-o', 'remount,ro', st.mp], { stdio: 'pipe', timeout: 15000 }); } catch (e) { msg += '; back to ro failed'; } }
         line('usb', st.mp, msg, { why: why });
@@ -295,7 +344,7 @@ function logged(re) { let n = 0; Object.keys(stats).forEach((k) => { if (re.test
 function statusObj() {
     return {
         ev: 'status', version: VERSION, upSec: Math.round((Date.now() - t0) / 1000), busy: usbBusy,
-        logs: dirFiles(DATA, /^drive-.*\.jsonl$/), caps: dirFiles(CAPS, /^cap-.*\.raw\.gz$/),
+        logs: dirFiles(DATA, /^drive-.*\.jsonl$/), caps: dirFiles(CAPS, /^cap-.*\.raw\.gz$/), center: dirFiles(CENTER, /^scr-.*\.raw\.gz$/),
         turn: logged(/^Light\.Indicators$/), lca: logged(/^LCA\./),
         usb: usbSticks().map((st) => ({ mp: st.mp, ro: st.ro, freeMB: freeMB(st.mp) })),
         last: usbLast ? Object.assign({ agoSec: Math.round((Date.now() - usbLast.at) / 1000) }, usbLast) : null
