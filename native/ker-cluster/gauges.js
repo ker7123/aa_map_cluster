@@ -40,6 +40,7 @@
     const OVER = 'void over(inout vec3 col, inout float a, vec3 c, float ca){ col = c*ca + col*(1.0-ca); a = ca + a*(1.0-ca); }\n';
     const inBox = 'float inbox(vec2 r){ return step(0.0, r.x)*step(r.x, 1.0)*step(0.0, r.y)*step(r.y, 1.0); }\n';
 
+    const FS_PROBE = HEAD + 'uniform sampler2D u_a;\nuniform sampler2D u_b;\nuniform sampler2D u_c;\nuniform float u_k;\nvoid main(){ gl_FragColor = (texture2D(u_a, v_uv) + texture2D(u_b, v_uv) + texture2D(u_c, v_uv)) * u_k; }\n';
     const FS_SHEET = HEAD + 'uniform sampler2D u_tex;\nuniform float u_alpha;\nvoid main(){ vec4 c = texture2D(u_tex, v_uv); gl_FragColor = vec4(c.rgb, c.a*u_alpha); }\n';
 
     function fsWindow(W, K) {
@@ -272,7 +273,7 @@
         /* A mode change (design: template.html, 600 ms): fills and needles go to 0 and come back, the band slides under the
          * plate and comes back in the new colour, label sets that change slide out and in, the mode's picture fades over,
          * the mode name fades out and in. The new mode's pictures are sent first (PRE_MS), the old ones dropped after. */
-        const PRE_MS = 700, DUR = 600, MID = 300;
+        const PRE_MS = 300, DUR = 600, MID = 300;
         let queued = null;
         function change(to) {
             if (busy) { queued = to; return; }
@@ -281,8 +282,23 @@
             const from = mode, next = modeSet(to);
             log('mode ' + from + ' -> ' + to);
             const t0 = Date.now();
-            const go = (fn) => {   // at least PRE_MS (the pictures upload), then once the panel is ours again (at most 8 s)
-                const wait = () => { const t = Date.now() - t0; if (t >= PRE_MS && (canAnimate() || t > 8000)) { if (t > PRE_MS + 50) log('mode change waited ' + t + ' ms'); fn(); } else setTimeout(wait, 50); };
+            // 0.3.5: a 1x1 layer that samples the new pictures and draws nothing: the service shows it only once they are
+            // written to the display. Binding them before that hid the band and plate until the upload ended, so the
+            // change was over before anything was seen (only the colours changed).
+            let ready = false, readyAt = 0;
+            const probe = cr.effect({ target: T, klass: 'ambient', z: -1000, x: 0, y: 0, w: 1, h: 1, fs: FS_PROBE, contend: true, visible: visible });
+            const onLayer = (ref, st) => { if (ref === probe && st === 'shown' && !ready) { ready = true; readyAt = Date.now(); log('mode pictures on the display after ' + (readyAt - t0) + ' ms'); } };
+            if (probe) { cr.bind(probe, 'u_a', next.base); cr.bind(probe, 'u_b', next.plate_patch); cr.bind(probe, 'u_c', next.band); cr.uniform(probe, 'u_k', [0]); cr.on('layer', onLayer); }
+            else ready = true;
+            const go = (fn) => {   // the pictures on the display (+150 ms), the panel ours (at least PRE_MS, at most 8 s)
+                const wait = () => {
+                    const t = Date.now() - t0, ok = ready && Date.now() - readyAt >= 150 && t >= PRE_MS && canAnimate();
+                    if (ok || t > 8000) {
+                        if (!ok) log('mode change went ahead after ' + t + ' ms (pictures ' + (ready ? 'ready' : 'NOT ready') + ', panel ' + (canAnimate() ? 'ours' : 'not ours') + ')');
+                        if (probe) { if (cr.removeListener) cr.removeListener('layer', onLayer); cr.drop(probe); }
+                        fn();
+                    } else setTimeout(wait, 50);
+                };
                 setTimeout(wait, 50);
             };
             go(() => {

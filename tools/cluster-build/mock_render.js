@@ -15,6 +15,7 @@ function onJson(m) {
         R.maxAssets = Math.max(R.maxAssets, R.assets.size + R.fonts);
         if (R.assets.size + R.fonts > 16) bad('more than 16 assets at once');
     } else if (m.op === 'drop') {
+        if (R.layers.has(m.ref)) { R.layers.delete(m.ref); Array.from(R.binds.keys()).forEach((k) => { if (k.indexOf(m.ref + ':') === 0) R.binds.delete(k); }); }
         if (R.assets.has(m.ref)) { const bound = Array.from(R.binds.values()).some((b) => b === m.ref); if (bound) bad('dropped asset ' + m.ref + ' still bound'); R.assets.delete(m.ref); }
     } else if (m.op === 'font') { R.fonts += 0; } else if (m.op === 'layer') {
         if (m.kind === 'effect') {
@@ -30,6 +31,7 @@ function onJson(m) {
         const l = R.layers.get(m.ref); if (!l || l.uniformsIn.indexOf(m.sampler) < 0) bad('bind ' + m.sampler + ' to ' + m.ref);
         if (!R.assets.has(m.asset)) bad('bind of unknown asset ' + m.asset);
         R.binds.set(m.ref + ':' + m.sampler, m.asset);
+        if (R.send) setTimeout(() => R.send({ ev: 'layer', ref: m.ref, state: 'shown' }), 400);
     } else if (m.op === 'animate') {
         R.anims++;
         const l = R.layers.get(m.ref); if (!l || (m.property === 'uniform' && l.uniformsIn.indexOf(m.name) < 0)) bad('animate ' + m.name + ' on ' + m.ref);
@@ -49,7 +51,7 @@ function onFrame(b) {
 }
 const srv = net.createServer((c) => {
     let buf = Buffer.alloc(0);
-    const send = (o) => { const j = Buffer.from(JSON.stringify(o)); const h = Buffer.alloc(5); h.writeUInt32LE(j.length + 1, 0); h[4] = 0x4A; c.write(Buffer.concat([h, j])); };
+    const send = R.send = (o) => { const j = Buffer.from(JSON.stringify(o)); const h = Buffer.alloc(5); h.writeUInt32LE(j.length + 1, 0); h[4] = 0x4A; c.write(Buffer.concat([h, j])); };
     c.on('data', (d) => {
         buf = Buffer.concat([buf, d]);
         while (buf.length >= 5) {
