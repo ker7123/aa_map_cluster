@@ -11,6 +11,10 @@
 - `ker-someip-export` 1.2.0: copies the logs to USB `mgu-export/drive-logs/`; red message starts with
   `DRIVE LOG: files, KB, lines; turn n, LCA n, LCAq n, sideL n, EPB n, mode n, gear n; LCA service reached / NOT reached`.
 
+## USB (logger 0.4.0)
+- Originals stay in /var/opt/ker-drive-logger. With a USB stick in, copies to `<stick>/ker-drive-log/logs` and `/caps`
+  60 s after start and every 10 min (remount rw only for the copy, then ro). No export tool needed; export 1.2.0 still works.
+
 ## Next drive (one trip is enough)
 1. Store: install `Drive signal logger` (stays installed, starts at every boot).
 2. Drive normally. On purpose, once each: left/right turn signal, hazards; a car in the blind spot (stage 1),

@@ -66,7 +66,7 @@
       "id": "ker-drive-logger",
       "kind": "tool",
       "title": "Drive signal logger",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "path": "native/drive-logger",
       "mguHmi": [
         "ID7"

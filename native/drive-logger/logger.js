@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -213,6 +213,56 @@ setTimeout(() => discover((found) => {
     setTimeout(() => capture('start20s'), 15000);
     setTimeout(() => capture('start45s'), 40000);
 }), 3000);
+
+
+/* ------------------------------------------------------------------ 0.4.0: copy to a plugged-in USB stick */
+// The originals stay on the head unit. When a USB disk (/dev/sd*) is mounted, the logs and captures are copied to
+// <stick>/ker-drive-log/ 60 s after start and every 10 min: the stick is remounted read-write only for the copy, then
+// read-only again (as carplay-map's snapshots do). A failed copy is tried again next time.
+const cp = require('child_process');
+const USB_DIR = 'ker-drive-log', USB_FIRST_MS = 60000, USB_EVERY_MS = 600000;
+function usbSticks() {
+    const out = [];
+    try {
+        fs.readFileSync('/proc/mounts', 'utf8').split('\n').forEach((l) => {
+            const f = l.split(' '); if (f.length < 4 || f[0].indexOf('/dev/sd') !== 0 || f[1] === '/') return;
+            const mp = f[1].replace(/\\([0-7]{3})/g, (m, o) => String.fromCharCode(parseInt(o, 8)));
+            if (!out.some((x) => x.mp === mp)) out.push({ mp: mp, ro: (',' + f[3] + ',').indexOf(',ro,') >= 0 });
+        });
+    } catch (e) {}
+    return out;
+}
+function copyNew(srcDir, dstDir, re) {
+    let n = 0; let names = [];
+    try { names = fs.readdirSync(srcDir).filter((x) => re.test(x)); } catch (e) { return 0; }
+    mkdirs(dstDir);
+    names.forEach((x) => {
+        const src = path.join(srcDir, x), dst = path.join(dstDir, x);
+        let ss = -1, ds = -2; try { ss = fs.statSync(src).size; } catch (e) { return; } try { ds = fs.statSync(dst).size; } catch (e) {}
+        if (ss === ds) return;
+        const data = fs.readFileSync(src), fd = fs.openSync(dst, 'w');
+        fs.writeSync(fd, data, 0, data.length, 0); fs.fsyncSync(fd); fs.closeSync(fd); n++;
+    });
+    return n;
+}
+function usbSync(why) {
+    const sticks = usbSticks();
+    if (!sticks.length) return;
+    flush();
+    sticks.forEach((st) => {
+        let remounted = false, msg = '';
+        try {
+            if (st.ro) { cp.execFileSync('mount', ['-o', 'remount,rw', st.mp], { stdio: 'pipe', timeout: 15000 }); remounted = true; }
+            const base = path.join(st.mp, USB_DIR);
+            const a = copyNew(DATA, path.join(base, 'logs'), /^drive-.*\.jsonl$/);
+            const b = copyNew(CAPS, path.join(base, 'caps'), /^cap-.*\.raw\.gz$/);
+            msg = 'logs ' + a + ', caps ' + b;
+        } catch (e) { msg = 'failed: ' + String(e.stderr || e.message).split('\n')[0]; }
+        if (remounted) { try { cp.execFileSync('sync'); } catch (e) {} try { cp.execFileSync('mount', ['-o', 'remount,ro', st.mp], { stdio: 'pipe', timeout: 15000 }); } catch (e) { msg += '; back to ro failed'; } }
+        line('usb', st.mp, msg, { why: why });
+    });
+}
+setTimeout(() => { usbSync('start'); setInterval(() => usbSync('every10min'), USB_EVERY_MS); }, USB_FIRST_MS);
 
 /* ------------------------------------------------------------------ SOME/IP */
 let someip = null, db = null, gen = null;
