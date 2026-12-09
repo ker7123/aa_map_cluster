@@ -1,11 +1,13 @@
-# Where things stand (2026-12-10 01:00 KST) - read this first in a new chat
+# Where things stand (2026-12-10 01:30 KST) - read this first in a new chat
 
 ## Cluster (this repo, native/ker-cluster)
-- ker-cluster 0.3.6 on the car: mode change animation STILL not seen (user, 2026-12-10).
-  0.3.3 log cause was "refused asset ...: the service's pixel memory is full" (16 MB shared with the
-  cluster-redline HUD app). 0.3.6 moved masks/needles to etc2 (~4 MB steady, ~6.5 MB peak) and falls back to a
-  change without animation when a picture is refused. Need: /var/opt/ker-cluster/log/cluster.log from the car
-  (Store "SOME/IP catalog -> USB" 1.3.0 copies it to mgu-export/cluster-app/) to see refused / "without animation" lines.
+- ker-cluster 0.3.6 log (2026-12-10): no refused pictures, pictures on the display in 97-674 ms, animation sent - but
+  on the car the change only "ticks" in steps (no smooth animation), sometimes late. Likely the renderer's (RAMSES real-time)
+  animations are not seen interpolating (start stamped with the MGU clock, played on the KOMBI's: unconfirmed).
+- 0.3.7: mode change keys played by the service (Mover.keys -> uniform every 33 ms, FRAME), base crossfade too (hiA);
+  mode name fade reuses one anim id (0.3.3 "at most 16 animations a layer"); change while switched off: no 8 s wait;
+  log "mode animation start after N ms". To test on the car: smooth now? If yes, needles may have the same problem
+  (they use renderer animations, 66-260 ms each) -> consider sending them from the service too.
 - Map on cluster (carplay-map 0.4.1) and the black box fix (cut-out over the gear letter): confirmed OK on the car.
 - Signals verified: speed /64, RPM x0.25, temp -48, fuel L/65, gear PT.dataDisplayGearboxSecure dummy4,
   mode FES.statusFESVehicleDynamicSwitchHMI (COMFORT, SPORT_DYNAMIC, SPORT_INDIVIDUAL, SPORT_EXPERT = sport+, ECO_PRO_*),

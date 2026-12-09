@@ -133,15 +133,44 @@
             this.anim = this.cr.animate(this.ref, { property: 'uniform', name: this.name, anim: this.anim,
                 keys: '0:' + from.toFixed(2) + ' ' + dur + ':' + v.toFixed(2) });
         }
-        // keys [[ms, v], ...] played now; the mover follows values again after release()
+        // keys [[ms, v], ...] played now; the mover follows values again after release().
+        // 0.3.7: played from here, a uniform sent every FRAME ms, not as a renderer animation: on the car a mode change
+        // showed only its steps (the renderer's animations of it never seen), so it no longer depends on them.
         keys(k, interp, now) {
             this.hold = true;
-            this.anim = this.cr.animate(this.ref, { property: 'uniform', name: this.name, anim: this.anim, interp: interp,
-                keys: k.map((x) => x[0] + ':' + x[1].toFixed(2)).join(' ') });
+            if (this.anim) { this.cr.stop(this.ref, this.anim); this.anim = 0; }
+            if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+            this.track = { k: k, ease: interp !== 'linear', t0: now };
             this.from = k[k.length - 1][1]; this.to = this.from; this.t0 = now; this.dur = 1;
+            this.cr.uniform(this.ref, this.name, [k[0][1]]);
+            Mover.tracks.add(this);
+            if (!Mover.tick) Mover.tick = setInterval(Mover.frame, FRAME);
         }
-        release(now) { this.hold = false; this.last = 0; this.set(this.want, now); }
+        trackAt(t) {
+            const k = this.track.k;
+            if (t <= k[0][0]) return k[0][1];
+            for (let i = 1; i < k.length; i++) {
+                if (t <= k[i][0]) {
+                    let x = (t - k[i - 1][0]) / Math.max(1, k[i][0] - k[i - 1][0]);
+                    if (this.track.ease) x = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+                    return k[i - 1][1] + (k[i][1] - k[i - 1][1]) * x;
+                }
+            }
+            return k[k.length - 1][1];
+        }
+        release(now) { this.hold = false; this.last = 0; if (this.track) { this.track = null; Mover.tracks.delete(this); } this.set(this.want, now); }
     }
+    const FRAME = 33;
+    Mover.tracks = new Set(); Mover.tick = null;
+    Mover.frame = function () {
+        const now = Date.now();
+        Mover.tracks.forEach((mv) => {
+            const t = now - mv.track.t0, end = mv.track.k[mv.track.k.length - 1][0];
+            mv.cr.uniform(mv.ref, mv.name, [mv.trackAt(t)]);
+            if (t >= end) { mv.track = null; Mover.tracks.delete(mv); }
+        });
+        if (!Mover.tracks.size) { clearInterval(Mover.tick); Mover.tick = null; }
+    };
 
     /* cr: a ClusterRender (or the PC stand-in). L: layout.json. load(name) -> { format, w, h, data }: a shared asset by its
      * name in L.assets, or a mode's as 'mode/<mode>/<base|plate_patch|band>'. text: { Font, Text, bytes } or null. */
@@ -184,8 +213,8 @@
         const baseLo = effect({ z: 10, fs: FS_SHEET }, { u_tex: cur.base });
         cr.uniform(baseLo, 'u_alpha', [1]);
         const baseHi = effect({ z: 11, fs: FS_SHEET }, { u_tex: cur.base });
-        cr.uniform(baseHi, 'u_alpha', [0]);
-        let hiAnim = 0;
+        const hiA = new Mover(cr, baseHi, 'u_alpha', 0);
+        let textAnim = 0;
 
         // band
         const B = L.layers.band, br = B.rect;
@@ -291,7 +320,7 @@
             setTimeout(() => {
                 cur = modeSet(to);
                 cr.bind(baseLo, 'u_tex', cur.base); cr.bind(baseHi, 'u_tex', cur.base);
-                hiAnim = cr.animate(baseHi, { property: 'uniform', name: 'u_alpha', anim: hiAnim, keys: '0:0' });
+                hiA.keys([[0, 0]], 'linear', Date.now());
                 cr.bind(band, 'u_band', cur.band); palette(Mt.pal);
                 cr.bind(plate, 'u_patch', cur.plate_patch); lset(to);
                 say('mode', Mt.name);
@@ -330,7 +359,7 @@
             else ready = true;
             const go = (fn) => {   // the pictures on the display (+150 ms), the panel ours (at least PRE_MS, at most 8 s)
                 const wait = () => {
-                    const t = Date.now() - t0, ok = ready && Date.now() - readyAt >= 150 && t >= PRE_MS && canAnimate();
+                    const t = Date.now() - t0, ok = (!visible && t >= PRE_MS) || (ready && Date.now() - readyAt >= 150 && t >= PRE_MS && canAnimate());
                     if (failed && t >= 200) {
                         if (cr.removeListener) { cr.removeListener('refused', onRefused); cr.removeListener('layer', onLayer); }
                         if (probe) cr.drop(probe);
@@ -348,6 +377,7 @@
             };
             go(() => {
                 const now = Date.now(), Mf = L.modes[from], Mt = L.modes[to];
+                log('mode animation start after ' + (now - t0) + ' ms');
                 // fills and needles to 0 and back (the value then is where the new role's needle goes)
                 plateNy.keys([[0, plateNy.at(now)], [270, py0], [330, py0], [DUR, plateY(to)]], EASE, now);
                 bandNy.keys([[0, bandNy.at(now)], [270, by0], [330, by0], [DUR, bandY(to)]], EASE, now);
@@ -356,13 +386,13 @@
                 if (Mf.band !== Mt.band) { bandLa.keys([[0, 1], [270, 0], [330, 0], [DUR, 1]], EASE, now); bandLx.keys([[0, 0], [270, B.slide], [330, B.slide], [DUR, 0]], EASE, now); }
                 if (Mf.ind && !Mt.ind) { indA.want = 0; indA.keys([[0, 1], [120, 1], [MID, 0]], 'linear', now); }
                 if (texts.mode && texts.mode.ref) { const c = texts.mode.rgb.join(',');
-                    cr.animate(texts.mode.ref, { property: 'uniform', name: 'u_color', keys: '0:' + c + ',1 210:' + c + ',1 ' + MID + ':' + c + ',0 390:' + c + ',1' }); }
+                    textAnim = cr.animate(texts.mode.ref, { property: 'uniform', name: 'u_color', anim: textAnim, keys: '0:' + c + ',1 210:' + c + ',1 ' + MID + ':' + c + ',0 390:' + c + ',1' }); }
                 setTimeout(() => {   // the middle: everything is at 0 and the band is under the plate
                     mode = to;
                     cr.bind(band, 'u_band', next.band); palette(Mt.pal);
                     cr.bind(plate, 'u_patch', next.plate_patch); lset(to);
                     cr.bind(baseHi, 'u_tex', next.base);
-                    hiAnim = cr.animate(baseHi, { property: 'uniform', name: 'u_alpha', anim: hiAnim, keys: '0:0 240:1' });
+                    hiA.keys([[0, 0], [240, 1]], 'linear', Date.now());
                     say('mode', Mt.name);
                     if (Mt.ind) { indSeg = -1; indBlink = -1; indA.want = 1; indA.keys([[0, 0], [80, 0], [260, 1]], 'linear', Date.now()); }
                 }, MID);
@@ -370,7 +400,7 @@
                     const t = Date.now();
                     cr.bind(baseLo, 'u_tex', next.base);
                     setTimeout(() => {
-                        hiAnim = cr.animate(baseHi, { property: 'uniform', name: 'u_alpha', anim: hiAnim, keys: '0:0' });
+                        hiA.keys([[0, 0]], 'linear', Date.now());
                         dropSet(cur); cur = next;
                         [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA].forEach((mv) => { if (mv.hold) mv.release(Date.now()); });
                         busy = false; push();
