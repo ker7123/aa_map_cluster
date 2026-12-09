@@ -30,6 +30,12 @@
 - Matching method: hazard lights once as a separator between each test (Indicators byte 1 = 03 is easy to find);
   whatever changes between two separators belongs to that test.
 
+## Cluster captures (logger 0.3.0)
+- Finds the cluster screen name for `winston-grabber` by trying cluster, kombi, ic, instrument, ... (result: `"k":"cap","s":"screens"` line).
+- Snaps 5 / 20 / 45 s after start, 0.8 s after a telltale candidate changes, and on any turn signal / hazard change
+  (hazards = manual snap button). Raw RGBA gzipped in /var/opt/ker-drive-logger/caps (150 / 60 MB max, stops below 300 MB free).
+- USB export 1.2.0 copies them to `mgu-export/drive-caps/`. Telltales drawn by the cluster itself may be missing in the capture.
+
 ## Known signals (this car)
 - Turn signals: `de.bmw.body.Light` 0x5532 `Indicators` event 0x8001 (Cluster Redline probe, 2026-12-02).
   Byte 0: 00 off / 01 on. Byte 1: 01 left, 02 right, 03 hazards. Sent on change only, no flash phase -> the app makes the blink (~1.5 Hz).

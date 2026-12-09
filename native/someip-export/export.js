@@ -187,6 +187,14 @@ var driveSummary = 'DRIVE LOG: ';
         Object.keys(KEY).map(function (k) { return KEY[k] + ' ' + (count[KEY[k]] || 0); }).join(', ') +
         '; LCA service ' + (ups.LCA ? 'reached' : 'NOT reached');
 })();
+// 1.2.0: cluster captures (ker-drive-logger 0.3.0+), copied to drive-caps/
+(function () {
+    var CD = '/var/opt/ker-drive-logger/caps', names;
+    try { names = fs.readdirSync(CD).filter(function (n) { return /^cap-.*\.raw\.gz$/.test(n); }).sort(); } catch (e) { driveSummary += '; caps none'; return; }
+    var bytes = 0;
+    names.forEach(function (n) { try { var b = fs.readFileSync(path.join(CD, n)); bytes += b.length; files.push(['drive-caps/' + n, b]); } catch (e) {} });
+    driveSummary += '; caps ' + names.length + ' (' + Math.round(bytes / 1048576) + ' MB)';
+})();
 var haveCatalog = files.some(function (f) { return f[0] === 'someip-interfaces.json'; });
 var mounts = sticks();
 console.log('files: ' + files.map(function (f) { return f[0]; }).join(', ') + '; sticks: ' + (mounts.join(', ') || 'none'));

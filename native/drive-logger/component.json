@@ -1,9 +1,9 @@
 {
   "id": "ker-drive-logger",
   "kind": "tool",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "Drive signal logger",
-  "description": "Background service. Records, while driving, the car signals for the custom cluster and the ambient light app (turn signals, lane change warning, side protection, PDC, ACC, Auto Hold / EPB, drive mode, gear, engine, speed, ambient light status; 0.2.0: speed limit sign, check control messages, range, outside temperature, doors, fog lights, seat belts, tyres, reverse). Listens only: no method is called, nothing on the car is set. Changes only, to /var/opt/ker-drive-logger/logs (40 MB at most, oldest removed). Copy to USB with ker-someip-export 1.2.0 or later. Uninstall when done.",
+  "description": "Background service. Records, while driving, the car signals for the custom cluster and the ambient light app (turn signals, lane change warning, side protection, PDC, ACC, Auto Hold / EPB, drive mode, gear, engine, speed, ambient light status; 0.2.0: speed limit sign, check control messages, range, outside temperature, doors, fog lights, seat belts, tyres, reverse). Listens only: no method is called, nothing on the car is set. Changes only, to /var/opt/ker-drive-logger/logs (40 MB at most, oldest removed). Copy to USB with ker-someip-export 1.2.0 or later. Uninstall when done. 0.3.0: also tries to capture the cluster screen (finds its name; at start, after telltale changes, and when the hazards go on) to /var/opt/ker-drive-logger/caps, 150 pictures / 60 MB at most.",
   "mguHmi": [
     "ID7"
   ],

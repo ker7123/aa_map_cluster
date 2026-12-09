@@ -1,10 +1,11 @@
 [Unit]
-Description=ker-drive-logger 0.2.0: records car signals (listen only) for the cluster and ambient light apps
+Description=ker-drive-logger 0.3.0: records car signals (listen only) for the cluster and ambient light apps
 RequiresMountsFor=/var/opt
-After=vsomeipd.service local-fs.target
+After=vsomeipd.service winston.service local-fs.target
 
 [Service]
 User=root
+Environment=WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/wayland PATH=/usr/bin:/bin:/usr/sbin:/sbin
 ExecStart=/usr/bin/node /var/opt/ker-drive-logger/current/logger.js
 Restart=on-failure
 RestartSec=10

@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const DATA = process.env.DRIVE_LOG_DIR || '/var/opt/ker-drive-logger/logs';
 const CATALOG = process.env.DRIVE_LOG_CATALOG || '/etc/oap/someip/someip-interfaces.json';
 const SOMEIP_NODE = process.env.DRIVE_LOG_SOMEIP || '/usr/lib/someip.node';
@@ -115,7 +115,7 @@ const stats = {};
 function recorder(name, mode) {
     const st = stats[name] = { n: 0, logged: 0, last: null };
     let pending = null, timer = null, lastAt = 0;
-    const emit = (val, key) => { st.logged++; st.last = key; line('v', name, val); lastAt = Date.now(); };
+    const emit = (val, key) => { st.logged++; st.last = key; line('v', name, val); lastAt = Date.now(); capTrigger(name, val); };
     return (raw) => {
         st.n++;
         let val; try { val = plain(raw); } catch (e) { val = String(raw); }
@@ -133,6 +133,86 @@ setInterval(() => {
     const s = {}; Object.keys(stats).forEach((k) => { if (stats[k].n) s[k] = stats[k].n + '/' + stats[k].logged; });
     line('sum', 'counts', s);
 }, SUMMARY_MS);
+
+
+/* ------------------------------------------------------------------ 0.3.0: cluster screen captures */
+// Tries the head unit's own grabber on the cluster screen (name found by trying a few), so the theme content and
+// whatever telltales the head unit draws can be measured in pixels. Raw frames, gzipped (cheap; converted on a PC).
+// Taken: 5 / 20 / 45 s after start, 0.8 s after a telltale candidate changes, and when the hazards go on (a manual snap).
+const zlib = require('zlib');
+const { execFile } = require('child_process');
+const CAPS = process.env.DRIVE_LOG_CAPS || path.join(path.dirname(DATA), 'caps');
+const CAP_TOOL = process.env.DRIVE_LOG_GRABBER || 'winston-grabber';
+const CAP_NAMES = ['cluster', 'kombi', 'ic', 'instrument', 'instrumentcluster', 'KOMBI', 'Cluster', 'IC', 'dashboard', 'hud', 'rear', '1', '2', '3'];
+const CAP_MAX = 150, CAP_TOTAL = 60 * 1024 * 1024, CAP_GAP_MS = 3000, FREE_MIN_KB = 300 * 1024;
+const CAP_ON = /^(Light\.(LowBeam|StatusFunctionsIndicators2?|statusOperationLightExterior)|LightSw\.|VSM\.(displayEPBOperation|StandStillFunction)|FASuS\.(displayDriverAssistenceSystemLongitudinalGuidance|statusFAS|statusNextSpeedLimitRecognition)|TSD\.displaySpeedLimitAndNoPassingRestriction|Kombi\.newCCMessage|KombiIF\.statusActiveCCMessage|Lane\.|LCA\.|Doors\.|Belt\.|TPMS\.|Veh2\.(statusLightStatus|statusDisplayedCCMessage)|CDS\.statusGearIndicator|FES\.statusFESDriveDynamics)/;
+const capEnv = Object.assign({}, process.env, { WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY || 'wayland-0', XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || '/run/wayland' });
+let capScreens = null, capCount = 0, capLast = 0, capBusy = false, capTimer = null;
+try { mkdirs(CAPS); } catch (e) {}
+function run(cmd, args, ms, cb) { execFile(cmd, args, { env: capEnv, timeout: ms, maxBuffer: 1 << 20 }, (err, so, se) => cb(err, String(so || '') + String(se || ''))); }
+function freeKB(cb) { run('df', ['-k', path.dirname(DATA)], 5000, (e, out) => { const m = /\n\S+\s+\d+\s+\d+\s+(\d+)/.exec(out); cb(m ? +m[1] : -1); }); }
+function capsSize() { let t = 0; try { fs.readdirSync(CAPS).forEach((n) => { t += fs.statSync(path.join(CAPS, n)).size; }); } catch (e) {} return t; }
+function grabOne(screen, file, cb) {
+    run(CAP_TOOL, ['-s', screen, '-n', '1', file], 8000, (err, out) => {
+        let size = -1; try { size = fs.statSync(file).size; } catch (e) {}
+        cb(!err && size > 0 ? size : 0, (out || (err && err.message) || '').trim().slice(0, 300));
+    });
+}
+function discover(cb) {
+    // what the tools say about themselves (screen names), once
+    run(CAP_TOOL, ['-h'], 5000, (e, out) => line('cap', 'help', out.slice(0, 1500)));
+    run('ivi-screenshot-control', ['-h'], 5000, (e, out) => line('cap', 'help-ivi', out.slice(0, 1500)));
+    const found = []; let i = 0;
+    const next = () => {
+        if (i >= CAP_NAMES.length) { line('cap', 'screens', found.map((f) => f.name + ':' + f.size)); return cb(found); }
+        const name = CAP_NAMES[i++], tmp = path.join(CAPS, '.probe.raw');
+        grabOne(name, tmp, (size, out) => {
+            try { fs.unlinkSync(tmp); } catch (e) {}
+            if (size) found.push({ name: name, size: size }); else if (i <= 4) line('cap', 'try ' + name, out);
+            setTimeout(next, 200);
+        });
+    };
+    grabOne('center', path.join(CAPS, '.probe.raw'), (size) => { line('cap', 'center', size); try { fs.unlinkSync(path.join(CAPS, '.probe.raw')); } catch (e) {} next(); });
+}
+function dims(size) { // RGBA frame -> likely size
+    const known = [[1920, 720], [1920, 480], [1280, 480], [1088, 480], [800, 480], [1920, 1080], [1280, 720]];
+    const k = known.find((d) => d[0] * d[1] * 4 === size); return k ? k[0] + 'x' + k[1] : '?';
+}
+function capture(reason) {
+    if (!capScreens || !capScreens.length || capBusy || capCount >= CAP_MAX) return;
+    if (capsSize() > CAP_TOTAL) { if (capCount < CAP_MAX) { capCount = CAP_MAX; line('cap', 'full', CAP_TOTAL); } return; }
+    capBusy = true; capLast = Date.now();
+    freeKB((kb) => {
+        if (kb >= 0 && kb < FREE_MIN_KB) { capBusy = false; capCount = CAP_MAX; line('cap', 'low space', kb); return; }
+        const scr = capScreens[0].name, t = Date.now() - t0;
+        const base = 'cap-' + session + '-' + ('000000' + Math.round(t / 1000)).slice(-6) + '-' + reason.replace(/[^\w.]+/g, '_').slice(0, 40) + '.' + scr;
+        const tmp = path.join(CAPS, '.cap.raw');
+        grabOne(scr, tmp, (size, out) => {
+            if (size) {
+                try { fs.writeFileSync(path.join(CAPS, base + '.raw.gz'), zlib.gzipSync(fs.readFileSync(tmp), { level: 3 })); capCount++;
+                    line('cap', base, { size: size, dims: dims(size), why: reason, spd: ctx.spd }); } catch (e) { line('cap', 'save failed', e.message); }
+            } else line('cap', 'grab failed', out);
+            try { fs.unlinkSync(tmp); } catch (e) {}
+            capBusy = false;
+        });
+    });
+}
+function capTrigger(name, val) {
+    if (!capScreens) return;
+    // any turn signal / hazard change snaps too (its decoded shape on the car is not known yet; hex 0103.. = hazards)
+    const hazard = name === 'Light.Indicators';
+    if (!hazard && !CAP_ON.test(name)) return;
+    if (capTimer) return;
+    const wait = Math.max(800, CAP_GAP_MS - (Date.now() - capLast));
+    capTimer = setTimeout(() => { capTimer = null; capture(hazard ? 'indicators' : name); }, wait);
+}
+setTimeout(() => discover((found) => {
+    capScreens = found.filter((f) => f.name !== 'center');
+    if (!capScreens.length) { line('cap', 'no cluster screen', 'tried ' + CAP_NAMES.join(',')); return; }
+    capture('start5s');
+    setTimeout(() => capture('start20s'), 15000);
+    setTimeout(() => capture('start45s'), 40000);
+}), 3000);
 
 /* ------------------------------------------------------------------ SOME/IP */
 let someip = null, db = null, gen = null;
