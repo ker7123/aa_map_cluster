@@ -40,6 +40,16 @@
 4. Open `Drive log -> USB`, press "Copy to USB now", wait for "Copied ...: OK", unplug. Upload the video + `ker-drive-log/`.
 5. Keep the logger installed until the drive items are done.
 
+## Reading the logs (tools/drive-log)
+- `python3 tools/drive-log/analyze.py <ker-drive-log folder>` -> `analysis/report.md`, `timeline.csv`, `gallery.html`, `png/`.
+  Report: services reached and names the car lacks; every signal with change count and values; test segments split at
+  hazard presses (turn signal presses inside a segment counted separately); turn signal episodes (2 changes = on/off only,
+  many ~0.33 s apart = the value follows the flash); periodic signals = flash phase candidates; lane change warning
+  changes with bytes, speed and the turn signal at that moment; USB copies. Captures: raw RGBA (BGRA, `--order rgba` to flip) -> PNG.
+- `python3 tools/drive-log/make_fake_log.py <dir>` makes a made-up folder to test it (Pillow needed for PNG).
+- Flash phase check with the phone video: compare the report's median gap of the turn signal episode with the arrow's
+  on/off interval in the video (intervals, not clocks).
+
 ## Telltales (startup photo 2026-12-09, Comfort, stock theme)
 - In the screen, drawn by the cluster above any theme (no signal needed): left column brake (!), tyre pressure, ABS, DSC;
   right column parking brake (P), steering (!); bottom red seat belt / passenger airbag row.
