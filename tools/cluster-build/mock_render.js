@@ -5,18 +5,23 @@
 const net = require('net'), fs = require('fs');
 const sock = process.argv[2] || '/tmp/ker-mock.sock', secs = +process.argv[3] || 8;
 try { fs.unlinkSync(sock); } catch (e) {}
-const R = { msgs: 0, bytes: 0, ops: {}, assets: new Map(), layers: new Map(), problems: [], anims: 0, texts: [], frames: 0 };
+const R = { fonts: 0, binds: new Map(), maxAssets: 0, maxPix: 0, msgs: 0, bytes: 0, ops: {}, assets: new Map(), layers: new Map(), problems: [], anims: 0, texts: [], frames: 0 };
 const bad = (s) => { R.problems.push(s); };
 function onJson(m) {
     R.ops[m.op] = (R.ops[m.op] || 0) + 1;
     if (m.op === 'asset') {
         if (!(m.w >= 1 && m.w <= 2048 && m.h >= 1 && m.h <= 2048)) bad('asset size ' + m.w + 'x' + m.h);
         R.assets.set(m.ref, m);
-    } else if (m.op === 'layer') {
+        R.maxAssets = Math.max(R.maxAssets, R.assets.size + R.fonts);
+        if (R.assets.size + R.fonts > 16) bad('more than 16 assets at once');
+    } else if (m.op === 'drop') {
+        if (R.assets.has(m.ref)) { const bound = Array.from(R.binds.values()).some((b) => b === m.ref); if (bound) bad('dropped asset ' + m.ref + ' still bound'); R.assets.delete(m.ref); }
+    } else if (m.op === 'font') { R.fonts += 0; } else if (m.op === 'layer') {
         if (m.kind === 'effect') {
             if (Buffer.byteLength(m.fs) > 65536) bad('shader too big ' + m.ref);
             m.uniformsIn = (m.fs.match(/uniform\s+\w+\s+(\w+)/g) || []).map((x) => x.split(/\s+/).pop());
         }
+        if (m.kind === 'text') m.uniformsIn = ['u_color'];
         R.layers.set(m.ref, m);
     } else if (m.op === 'uniform') {
         const l = R.layers.get(m.ref); if (!l) bad('uniform for unknown layer ' + m.ref);
@@ -24,6 +29,7 @@ function onJson(m) {
     } else if (m.op === 'bind') {
         const l = R.layers.get(m.ref); if (!l || l.uniformsIn.indexOf(m.sampler) < 0) bad('bind ' + m.sampler + ' to ' + m.ref);
         if (!R.assets.has(m.asset)) bad('bind of unknown asset ' + m.asset);
+        R.binds.set(m.ref + ':' + m.sampler, m.asset);
     } else if (m.op === 'animate') {
         R.anims++;
         const l = R.layers.get(m.ref); if (!l || (m.property === 'uniform' && l.uniformsIn.indexOf(m.name) < 0)) bad('animate ' + m.name + ' on ' + m.ref);
@@ -38,6 +44,8 @@ function onFrame(b) {
     const want = a.format === 'etc2rgba' ? (a.w / 4) * (a.h / 4) * 16 : a.format === 'etc2rgb' ? (a.w / 4) * (a.h / 4) * 8 : a.format === 'r8' ? a.w * a.h : a.w * a.h * 4;
     if (px !== want) bad('asset ' + ref + ' (' + a.format + ' ' + a.w + 'x' + a.h + '): ' + px + ' bytes, wants ' + want);
     a.got = px;
+    let pix = 0; R.assets.forEach((x) => { pix += /etc2/.test(x.format) ? (x.got || 0) : (x.got || 0) * 2; });
+    R.maxPix = Math.max(R.maxPix, pix);
 }
 const srv = net.createServer((c) => {
     let buf = Buffer.alloc(0);
@@ -60,7 +68,7 @@ srv.listen(sock, () => console.log('mock cluster-render on ' + sock));
 setTimeout(() => {
     let pix = 0; R.assets.forEach((a) => { pix += /etc2/.test(a.format) ? (a.got || 0) : (a.got || 0) * 2; });
     console.log(JSON.stringify({ messages: R.msgs, bytes: R.bytes, ops: R.ops, assets: R.assets.size, layers: R.layers.size, frames: R.frames,
-        pixelMemoryMB: +(pix / 1048576).toFixed(2), animations: R.anims, lastTexts: R.texts.slice(-6) }, null, 1));
+        pixelMemoryMB: +(pix / 1048576).toFixed(2), maxPixelMemoryMB: +(R.maxPix / 1048576).toFixed(2), maxAssets: R.maxAssets, liveAssets: R.assets.size, animations: R.anims, lastTexts: R.texts.slice(-6) }, null, 1));
     console.log(R.problems.length ? 'PROBLEMS:\n ' + R.problems.join('\n ') : 'no problems');
     process.exit(R.problems.length ? 1 : 0);
 }, secs * 1000);

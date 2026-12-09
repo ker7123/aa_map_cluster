@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "K": 0.4905,
  "window": {
   "x": 550,
@@ -8,88 +8,138 @@
   "h": 304,
   "c": 15
  },
- "windowPoly": [
-  [
-   565,
-   214
-  ],
-  [
-   1056,
-   214
-  ],
-  [
-   1056,
-   487.42
-  ],
-  [
-   1041,
-   518
-  ],
-  [
-   550,
-   518
-  ],
-  [
-   550,
-   244.58
-  ]
- ],
  "assets": {
-  "base": {
-   "file": "base.etc2",
+  "plate_labels": {
+   "file": "plate_labels.etc2",
    "format": "etc2rgba",
-   "w": 1920,
-   "h": 720
-  },
-  "plate_patch": {
-   "file": "plate_patch.etc2",
-   "format": "etc2rgba",
-   "w": 472,
-   "h": 612
+   "w": 1120,
+   "h": 476
   },
   "plate_mask": {
    "file": "plate_mask.rgba8.gz",
    "format": "rgba8",
-   "w": 472,
+   "w": 524,
    "h": 612
-  },
-  "band_patch": {
-   "file": "band_patch.etc2",
-   "format": "etc2rgba",
-   "w": 324,
-   "h": 484
   },
   "band_mask": {
    "file": "band_mask.rgba8.gz",
    "format": "rgba8",
-   "w": 324,
+   "w": 516,
    "h": 484
+  },
+  "ind": {
+   "file": "ind.etc2",
+   "format": "etc2rgba",
+   "w": 172,
+   "h": 264
   },
   "sub_patch": {
    "file": "sub_patch.etc2",
    "format": "etc2rgba",
-   "w": 184,
-   "h": 148
+   "w": 188,
+   "h": 152
   },
   "sub_mask": {
    "file": "sub_mask.rgba8.gz",
    "format": "rgba8",
-   "w": 184,
-   "h": 148
+   "w": 188,
+   "h": 152
   },
   "needles": {
    "file": "needles.rgba8.gz",
    "format": "rgba8",
    "w": 208,
-   "h": 176
+   "h": 296
+  }
+ },
+ "modeAssets": {
+  "comfort": {
+   "base": {
+    "file": "base_comfort.etc2",
+    "format": "etc2rgba",
+    "w": 1920,
+    "h": 720
+   },
+   "plate_patch": {
+    "file": "plate_patch_comfort.etc2",
+    "format": "etc2rgba",
+    "w": 524,
+    "h": 612
+   },
+   "band": {
+    "file": "band_comfort.etc2",
+    "format": "etc2rgba",
+    "w": 1456,
+    "h": 484
+   }
+  },
+  "eco": {
+   "base": {
+    "file": "base_eco.etc2",
+    "format": "etc2rgba",
+    "w": 1920,
+    "h": 720
+   },
+   "plate_patch": {
+    "file": "plate_patch_eco.etc2",
+    "format": "etc2rgba",
+    "w": 524,
+    "h": 612
+   },
+   "band": {
+    "file": "band_eco.etc2",
+    "format": "etc2rgba",
+    "w": 1456,
+    "h": 484
+   }
+  },
+  "sport": {
+   "base": {
+    "file": "base_sport.etc2",
+    "format": "etc2rgba",
+    "w": 1920,
+    "h": 720
+   },
+   "plate_patch": {
+    "file": "plate_patch_sport.etc2",
+    "format": "etc2rgba",
+    "w": 524,
+    "h": 612
+   },
+   "band": {
+    "file": "band_sport.etc2",
+    "format": "etc2rgba",
+    "w": 1456,
+    "h": 484
+   }
+  },
+  "sportp": {
+   "base": {
+    "file": "base_sportp.etc2",
+    "format": "etc2rgba",
+    "w": 1920,
+    "h": 720
+   },
+   "plate_patch": {
+    "file": "plate_patch_sportp.etc2",
+    "format": "etc2rgba",
+    "w": 524,
+    "h": 612
+   },
+   "band": {
+    "file": "band_sportp.etc2",
+    "format": "etc2rgba",
+    "w": 1456,
+    "h": 484
+   }
   }
  },
  "layers": {
   "plate": {
    "rect": [
-    1316,
+    1264,
     52,
-    472,
+    524,
     612
    ],
    "y0": 609.8,
@@ -105,7 +155,7 @@
     0.0,
     0.0,
     0.9855769230769231,
-    0.625
+    0.3716216216216216
    ],
    "grad": [
     [
@@ -136,13 +186,30 @@
     0.8386,
     0.8386
    ],
-   "hatchR": 55
+   "hatchR": 55,
+   "labels": [
+    1312,
+    148,
+    280,
+    476
+   ],
+   "labelSets": [
+    "spd",
+    "rpm"
+   ],
+   "slide": -44
   },
   "band": {
    "rect": [
-    1508,
+    1396,
     116,
-    324,
+    516,
+    484
+   ],
+   "rest": [
+    1500,
+    116,
+    364,
     484
    ],
    "y0": 569.8,
@@ -154,12 +221,75 @@
     115,
     59
    ],
-   "needleCell": [
-    0.0,
-    0.6363636363636364,
-    0.5528846153846154,
-    0.3352272727272727
+   "glowR": 48,
+   "shift": -104,
+   "slide": 44
+  },
+  "sub": {
+   "rect": [
+    1712,
+    448,
+    188,
+    152
    ],
+   "y0": 599.78,
+   "y1": 449.84,
+   "grad": [
+    [
+     0,
+     "#A8A8A8",
+     1
+    ],
+    [
+     1,
+     "#FFFFFF",
+     1
+    ]
+   ]
+  },
+  "ind": {
+   "rect": [
+    1228,
+    336,
+    172,
+    264
+   ],
+   "top": 340.874,
+   "bot": 579.786,
+   "rpm0": 4000,
+   "rpm1": 6800,
+   "segs": 10
+  }
+ },
+ "modes": {
+  "comfort": {
+   "plate": "spd",
+   "band": "rpm",
+   "pal": "blue",
+   "name": "COMFORT"
+  },
+  "eco": {
+   "plate": "spd",
+   "band": "eco",
+   "pal": "cyan",
+   "name": "ECO PRO"
+  },
+  "sport": {
+   "plate": "rpm",
+   "band": "spd",
+   "pal": "red",
+   "name": "SPORT"
+  },
+  "sportp": {
+   "plate": "rpm",
+   "band": "spd",
+   "pal": "red",
+   "name": "SPORT+",
+   "ind": true
+  }
+ },
+ "palettes": {
+  "blue": {
    "grad": [
     [
      0,
@@ -183,28 +313,73 @@
     ]
    ],
    "glow": "#5C93FF",
-   "glowR": 48
+   "needleCell": [
+    0.0,
+    0.3783783783783784,
+    0.5528846153846154,
+    0.19932432432432431
+   ]
   },
-  "sub": {
-   "rect": [
-    1712,
-    452,
-    184,
-    148
-   ],
-   "y0": 599.78,
-   "y1": 449.84,
+  "cyan": {
    "grad": [
     [
      0,
-     "#A8A8A8",
-     1
+     "#007FA3",
+     0.95
+    ],
+    [
+     0.5,
+     "#0094BF",
+     0.62
+    ],
+    [
+     0.88,
+     "#5CDBFF",
+     0.9
     ],
     [
      1,
-     "#FFFFFF",
-     1
+     "#D0F5FF",
+     0.95
     ]
+   ],
+   "glow": "#5CDBFF",
+   "needleCell": [
+    0.0,
+    0.5844594594594594,
+    0.5528846153846154,
+    0.19932432432432431
+   ]
+  },
+  "red": {
+   "grad": [
+    [
+     0,
+     "#860D0D",
+     0.95
+    ],
+    [
+     0.5,
+     "#9A1010",
+     0.62
+    ],
+    [
+     0.88,
+     "#F24A4A",
+     0.9
+    ],
+    [
+     1,
+     "#FFC6C6",
+     0.95
+    ]
+   ],
+   "glow": "#FF6A6A",
+   "needleCell": [
+    0.0,
+    0.7905405405405406,
+    0.5528846153846154,
+    0.19932432432432431
    ]
   }
  },

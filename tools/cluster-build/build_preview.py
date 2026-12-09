@@ -5,9 +5,11 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.pat
 APP = os.path.join(ROOT, 'native', 'ker-cluster'); PREV = os.path.join(HERE, 'preview-data')
 L = json.load(open(os.path.join(APP, 'layout.json')))
 png, raw = {}, {}
-for n, a in L['assets'].items():
-    if a['format'] == 'etc2rgba': png[n] = base64.b64encode(open(os.path.join(PREV, n + '.png'), 'rb').read()).decode()
-    else: raw[n] = base64.b64encode(gzip.open(os.path.join(APP, a['file'])).read()).decode()
+allA = list(L['assets'].values()) + [a for m in L['modeAssets'].values() for a in m.values()]
+for a in allA:
+    k = a['file'].replace('.etc2', '').replace('.rgba8.gz', '')
+    if a['format'] == 'etc2rgba': png[k] = base64.b64encode(open(os.path.join(PREV, k + '.png'), 'rb').read()).decode()
+    else: raw[k] = base64.b64encode(gzip.open(os.path.join(APP, a['file'])).read()).decode()
 t = open(os.path.join(HERE, 'preview.html'), encoding='utf-8').read()
 t = t.replace('/*EMU*/', open(os.path.join(HERE, 'emu.js'), encoding='utf-8').read())
 t = t.replace('/*GAUGES*/', open(os.path.join(APP, 'gauges.js'), encoding='utf-8').read())

@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const HERE = __dirname;
 const STATE = process.env.KER_CLUSTER_STATE || '/var/opt/ker-cluster';
 const CR_DIR = process.env.KER_CLUSTER_CR || '/var/opt/cluster-render/current';
@@ -36,7 +36,8 @@ try { textHelper = require(path.join(CR_DIR, 'cluster_render_text.js')); } catch
 const gauges = require('./gauges.js');
 const L = JSON.parse(fs.readFileSync(path.join(HERE, 'layout.json'), 'utf8'));
 function load(name) {
-    const a = L.assets[name], file = path.join(HERE, a.file);
+    const mm = /^mode\/(\w+)\/(\w+)$/.exec(name);   // a mode's picture: mode/<mode>/<base|plate_patch|band>
+    const a = mm ? L.modeAssets[mm[1]][mm[2]] : L.assets[name], file = path.join(HERE, a.file);
     let data = fs.readFileSync(file);
     if (/\.gz$/.test(a.file)) data = zlib.gunzipSync(data);
     return { format: a.format, w: a.w, h: a.h, data: data };
@@ -44,7 +45,7 @@ function load(name) {
 
 const cr = new ClusterRender('ker_cluster', process.env.KER_CLUSTER_SOCKET || DEFAULT_PATH || '/dev/shm/cluster-render/render.sock');
 let ctl = null;
-const last = { speed: 0, rpm: 0, temp: null, fuel: 0, gear: '', mode: 'COMFORT' };
+const last = { speed: 0, rpm: 0, temp: null, fuel: 0, gear: '', mode: 'comfort' };
 const apply = (k) => { if (ctl) ctl[k](last[k]); };
 cr.on('ready', () => {
     log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts + ', render_state ' + !!cr.renderState + ', curves ' + !!cr.curves);
@@ -202,15 +203,17 @@ function showGear() {
     if (s !== last.gear) { last.gear = s; apply('gear'); }
 }
 
-// drive mode: names as the binding hands enums over (numbers are only logged until the drive log shows them)
+// drive mode -> comfort / eco / sport / sportp. Names as the binding hands enums over; numbers only through MODE_NUM,
+// filled in once the drive log shows which number is which (until then a number is logged and the mode stays)
+const MODE_NUM = {};
 function modeOf(v) {
     const s = strings(v).join(' ').toUpperCase();
-    if (/ECO/.test(s)) return 'ECO PRO';
-    if (/SPORT_?PLUS|SPORTPLUS|SPORT\+|SPORT_2|SPORT2/.test(s)) return 'SPORT+';
-    if (/SPORT/.test(s)) return 'SPORT';
-    if (/COMFORT|NORMAL|TRAFFIC/.test(s)) return 'COMFORT';
-    if (/ADAPT/.test(s)) return 'ADAPTIVE';
-    return null;
+    if (/ECO/.test(s)) return 'eco';
+    if (/SPORT_?PLUS|SPORTPLUS|SPORT\+|SPORT_2|SPORT2/.test(s)) return 'sportp';
+    if (/SPORT/.test(s)) return 'sport';
+    if (/COMFORT|NORMAL|TRAFFIC|ADAPT/.test(s)) return 'comfort';
+    const n = pick(v, /dynamic|mode|status/i);
+    return n !== null && MODE_NUM[n] ? MODE_NUM[n] : null;
 }
 
 const signals = require('./signals.js');
@@ -251,6 +254,8 @@ if (process.env.KER_CLUSTER_FAKE === '1') {
         last.rpm = 1500 + 3000 * (0.5 + 0.5 * Math.sin(t * 2)); apply('rpm');
         last.temp = 90; apply('temp'); last.fuel = 0.6; apply('fuel');
         gi.text = 'D' + (1 + Math.floor(s / 40)); gi.at = Date.now(); showGear();
+        const m = ['comfort', 'sport', 'sportp', 'eco'][Math.floor(t / 0.4) % 4];   // a mode change every 8 s
+        if (m !== last.mode) { last.mode = m; apply('mode'); }
     }, 50);
 }
 // a signal gone quiet (engine off, service away): speed and rpm fall back to 0

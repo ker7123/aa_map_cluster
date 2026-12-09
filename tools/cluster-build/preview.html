@@ -25,7 +25,7 @@ select{background:#16181d;color:#cfd3da;border:1px solid #333;border-radius:6px;
  <label>엔진 온도 <input id="tmp" type="range" min="40" max="160" value="96"><span id="o_tmp">96</span> °C</label>
  <label>연료 <input id="fuel" type="range" min="0" max="65" value="41"><span id="o_fuel">41</span> L</label>
  <label>기어 <select id="gear"></select></label>
- <label>주행모드 <select id="mode"><option>ECO PRO</option><option selected>COMFORT</option><option>SPORT</option><option>SPORT+</option></select></label>
+ <label>주행모드 <select id="mode"><option value="eco">ECO PRO</option><option value="comfort" selected>COMFORT</option><option value="sport">SPORT</option><option value="sportp">SPORT+</option></select></label>
 </div>
 <div class="note">차량용 도구(ker-cluster)의 레이어 코드(gauges.js)와 셰이더를 그대로 돌리는 미리보기예요. 정지 그림은 차에 보내는 ETC2 압축본을 다시 풀어서 쓰기 때문에 차에서 보일 화질과 같아요.
 지도 자리는 실제로는 carplay-map이 그리는 AA 지도(레이어 아래), 지도가 없을 때는 어두운 유리가 보여요. 순정 경고등은 계기판이 항상 맨 위에 그려요(여기엔 없음).
@@ -41,6 +41,8 @@ const cr = new KerEmu.Emu($('c'));
 const imgs = {};
 // sheets: the car's ETC2 pictures decoded again (PNG, uploaded as they are); masks and needles: raw bytes
 function decode(name) { return DATA.raw[name] ? KerEmu.text.bytes(DATA.raw[name]) : imgs[name]; }
+function entry(n) { const m = /^mode\/(\w+)\/(\w+)$/.exec(n); return m ? DATA.layout.modeAssets[m[1]][m[2]] : DATA.layout.assets[n]; }
+const keyOf = (a) => a.file.replace(/\.(etc2|rgba8\.gz)$/, '');
 // fake AA map in the window (the real one is carplay-map's video layer, class content z 0)
 function fakeMap(W) {
     const c = document.createElement('canvas'); c.width = W.w; c.height = W.h; const g = c.getContext('2d');
@@ -56,7 +58,7 @@ function fakeMap(W) {
 let ctl = null, mapLayer = 0, mapAsset = 0;
 cr.on('ready', () => {
     const L = DATA.layout;
-    ctl = KerGauges.build(cr, L, (n) => { const a = L.assets[n]; return { format: 'rgba8', w: a.w, h: a.h, data: decode(n) }; }, KerEmu.text, (s) => console.log(s));
+    ctl = KerGauges.build(cr, L, (n) => { const a = entry(n); return { format: 'rgba8', w: a.w, h: a.h, data: decode(keyOf(a)) }; }, KerEmu.text, (s) => console.log(s));
     const W = L.window, fm = fakeMap(W);
     mapAsset = cr.asset({ format: 'rgba8', w: W.w, h: W.h });
     cr.pixels(mapAsset, null, new Uint8Array(fm.getContext('2d').getImageData(0, 0, W.w, W.h).data.buffer));
@@ -83,7 +85,7 @@ function loop(now) {
         let v;
         if ($('demo').checked) { v = demo(0.05); ['spd', 'rpm', 'tmp', 'fuel'].forEach((k) => { $(k).value = v[k]; $('o_' + k).textContent = Math.round(v[k]); }); $('gear').value = v.gear; }
         else v = { spd: +$('spd').value, rpm: +$('rpm').value, tmp: +$('tmp').value, fuel: +$('fuel').value, gear: $('gear').value };
-        ctl.speed(v.spd); ctl.rpm(v.rpm); ctl.temp(v.tmp); ctl.fuel(v.fuel / 65); ctl.gear(v.gear); ctl.mode($('mode').value);
+        ctl.speed(v.spd); ctl.rpm(v.rpm); ctl.temp(v.tmp); ctl.fuel(v.fuel / 65); ctl.gear(v.gear); ctl.mode($('mode').value); ctl.eco(12);
     }
     cr.set(mapLayer, { visible: $('map').checked });
     ctl.show($('on').checked);

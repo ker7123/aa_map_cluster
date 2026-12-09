@@ -62,7 +62,8 @@ class Emu {
     font(o) { const r = this.next++; this.items.set(r, { kind: 'font', o: o, tex: this._tex(o.w, o.h, 'r8', o.pixels),
         glyphs: new Map(o.glyphs.split(' ').map((s) => { const p = s.split(':'), v = p[1].split(',').map(Number); return [+p[0], { x: v[0], y: v[1], w: v[2], h: v[3], left: v[4], top: v[5], advance: v[6] }]; })),
         kern: new Map((o.kerning || '').split(' ').filter(Boolean).map((s) => { const p = s.split(':'); return [p[0], +p[1]]; })) }); return r; }
-    text(o) { const r = this.next++; this.items.set(r, { kind: 'text', o: Object.assign({ klass: 'content', z: 0, visible: true }, o), str: o.text || '', order: r }); return r; }
+    text(o) { const r = this.next++; this.items.set(r, { kind: 'text', o: Object.assign({ klass: 'content', z: 0, visible: true }, o), str: o.text || '', order: r, uni: {}, anims: new Map(), nextAnim: 1 }); return r; }
+    drop(ref) { const l = this.items.get(ref); if (l && l.tex) this.gl.deleteTexture(l.tex); this.items.delete(ref); this.dropped = (this.dropped || 0) + 1; }
     setText(ref, s) { const l = this.items.get(ref); if (!l) return false; l.str = String(s); return true; }
     textStyle(ref, o) { const l = this.items.get(ref); if (!l) return false; Object.assign(l.o, o); return true; }
     _uval(l, name, now) {
@@ -96,7 +97,7 @@ class Emu {
             Object.keys(P.u).forEach((name) => {
                 const u = P.u[name]; if (name === 'u_emurect') return;
                 if (u.type === gl.SAMPLER_2D) { const a = this.items.get(l.binds[name]); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, a && a.tex || null); gl.uniform1i(u.loc, unit++); return; }
-                const v = this._uval(l, name, now); if (!v) return;
+                const v = name === 'u_time' ? [(now / 1000) % 3600] : this._uval(l, name, now); if (!v) return;
                 if (u.type === gl.FLOAT) gl.uniform1f(u.loc, v[0]); else if (u.type === gl.FLOAT_VEC2) gl.uniform2fv(u.loc, v);
                 else if (u.type === gl.FLOAT_VEC3) gl.uniform3fv(u.loc, v); else if (u.type === gl.FLOAT_VEC4) gl.uniform4fv(u.loc, v);
             });
@@ -111,7 +112,7 @@ class Emu {
         const codes = Array.from(l.str).map((c) => c.codePointAt(0)); let x = 0; const pens = [];
         codes.forEach((c, i) => { if (i) { const k = F.kern.get(codes[i - 1] + ',' + c); if (k) x += k * s; x += sp; } pens.push(x); const g = F.glyphs.get(c) || F.glyphs.get(32); if (g) x += g.advance * s; });
         const width = x, x0 = l.o.x + (l.o.align === 'center' ? Math.round((l.o.w - width) / 2) : l.o.align === 'right' ? Math.round(l.o.w - width) : 0);
-        const c = l.o.color || [1, 1, 1, 1]; gl.uniform4f(P.u.u_color.loc, c[0], c[1], c[2], c[3]);
+        const c = this._uval(l, 'u_color', performance.now()) || l.o.color || [1, 1, 1, 1]; gl.uniform4f(P.u.u_color.loc, c[0], c[1], c[2], c[3]);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, F.tex); gl.uniform1i(P.u.u_atlas.loc, 0);
         codes.forEach((cp, i) => {
             const g = F.glyphs.get(cp); if (!g || !g.w) return;

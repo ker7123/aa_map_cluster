@@ -1,7 +1,8 @@
-// Renders the cluster design (design/cluster) into the pieces the car app draws:
-// one static base sheet, a static "patch" (what lies above each moving part), masks for the moving parts,
-// needle sprites, text positions and glyph bitmaps. Writes PNGs + layout.json to OUT (default ./out).
-// Run from the repo root:  NODE_PATH=$(npm root -g) node tools/cluster-build/export_layers.js
+// Renders the cluster design (design/cluster) into the pieces the car app draws, for every drive mode:
+// per mode a static base sheet, the plate's "patch" (static art above the plate fill), the band's parts (it moves as
+// one piece in a mode change) and the band needle; shared: plate label sets, masks, needles, the SPORT+ shift lights,
+// text places and glyphs. Writes PNGs + export.json to OUT (default ./out).
+//   NODE_PATH=$(npm root -g) node tools/cluster-build/export_layers.js [OUT]
 'use strict';
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
@@ -10,13 +11,15 @@ const ROOT = path.resolve(__dirname, '../..');
 const DESIGN = path.join(ROOT, 'design/cluster');
 const OUT = path.resolve(process.argv[2] || path.join(__dirname, 'out'));
 fs.mkdirSync(OUT, { recursive: true });
+const MODES = ['comfort', 'eco', 'sport', 'sportp'];
 
 // moving parts and things the app draws itself (never in the static sheets)
 const DYN = ['plate_fill', 'band_fill', 'needle_plate', 'needle_band', 'speed_value', 'gear', 'mode_name', 'oil_fill', 'fuel_fill',
-    'map_window_fill', '80_acc', 'avg_fill', 'avg_ref', 'avg_ref_text', 'avg_value', 'avg_battery_fill'];
-const DYN_SEL = ['.lbgP', '.lbgB', '[id^="lbg_"]', 'g[mask="url(#mHatchHi)"]'];
+    'map_window_fill', '80_acc', 'avg_fill', 'avg_ref', 'avg_ref_text', 'avg_value', 'avg_battery_fill', 'ind_fill', 'eco_avg',
+    'bonus_fill', 'bonus_needle', 'bonus_num', 'hp_fill', 'tq_fill', 'hp_neddle', 'tq_neddle'];
+const DYN_SEL = ['.lbgP', '.lbgB', '[id^="lbg_"]', 'g[mask="url(#mHatchHi)"]', '[data-ind]', '[data-plabels]'];
 
-async function page(browser, values) {
+async function page(browser, mode, values) {
     const p = await browser.newPage({ viewport: { width: 1920, height: 720 }, deviceScaleFactor: 1 });
     const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
@@ -34,16 +37,21 @@ async function page(browser, values) {
     }, values);
     await p.addScriptTag({ path: path.join(DESIGN, 'fx.js') });
     await p.evaluate(() => FX());
-    await p.waitForTimeout(1800);
-    // label zoom off (scale 1 everywhere), then frozen
-    await p.evaluate(() => { if (window.lsAt) { window.lsAt(-99999); window.lsAt = () => {}; } });
+    if (mode !== 'comfort') await p.evaluate((m) => window._freeze(m, 1), mode);
+    await p.waitForTimeout(2600);   // colours ease in over about a second
+    await p.evaluate(() => {
+        if (window.lsAt) { window.lsAt(-99999); window.lsAt = () => {}; }   // label zoom off
+        // tag what the app draws itself: plate label sets (they slide), the SPORT+ lights' glow copies
+        Object.keys(G.LS.plate).forEach((k) => G.LS.plate[k].setAttribute('data-plabels', k));
+        const f = document.getElementById('ind_fill'); let n = f.nextElementSibling;
+        for (let i = 0; i < 2 && n; i++, n = n.nextElementSibling) n.setAttribute('data-ind', '1');
+    });
     await p.waitForTimeout(200);
     if (errs.length) throw new Error(errs.join('\n'));
     return p;
 }
 
-// In the page: turn <use> of drawn elements into copies (so the original can be hidden alone), list the drawn
-// leaves in paint order, mark the moving ones.
+// In the page: <use> of drawn elements become copies (so an original can be hidden alone); drawn leaves in paint order.
 const PREP = `(${function (DYN, DYN_SEL) {
     const svg = document.getElementById('cl');
     const NOT_DRAWN = 'defs,clipPath,mask,pattern,filter,linearGradient,radialGradient,symbol,marker';
@@ -67,12 +75,13 @@ const PREP = `(${function (DYN, DYN_SEL) {
         u.replaceWith(g);
     });
     const LEAF = /^(path|polygon|polyline|rect|circle|ellipse|line|text|image)$/;
-    const all = Array.from(svg.querySelectorAll('*')).filter((e) => !inDefs(e) && !e.closest(NOT_DRAWN.replace(/,/g, ',') ) );
+    const all = Array.from(svg.querySelectorAll('*')).filter((e) => !inDefs(e) && !e.closest(NOT_DRAWN));
     const leaves = all.filter((e) => LEAF.test(e.tagName) && !(e.parentElement && e.parentElement.closest('text')));
     window.__K = { all: all, leaves: leaves, isDyn: isDyn };
+    window.__in = (el, l) => !!el && (el === l || el.contains(l));
     window.__hide = (e) => { e.style.fillOpacity = '0'; e.style.strokeOpacity = '0'; if (e.tagName === 'image') e.style.opacity = '0'; };
-    window.__lastIdx = (id) => { const el = document.getElementById(id); const d = [el].concat(Array.from(el.querySelectorAll('*'))); return Math.max.apply(null, d.map((x) => all.indexOf(x))); };
-    // show only leaves passing keep(leaf, index)
+    window.__lastIdx = (el) => { const d = [el].concat(Array.from(el.querySelectorAll('*'))); return Math.max.apply(null, d.map((x) => all.indexOf(x))); };
+    window.__firstIdx = (el) => all.indexOf(el);
     window.__only = (keep) => leaves.forEach((l) => { if (!keep(l, all.indexOf(l))) window.__hide(l); });
 }})(${JSON.stringify(DYN)}, ${JSON.stringify(DYN_SEL)})`;
 
@@ -85,45 +94,61 @@ async function shot(p, name, black) {
 
 const ZERO = { spd: 0, rpm: 0, oil: 50, fuel: 0, eco: 0, avg: 3 };
 const FULL = { spd: 400, rpm: 9000, oil: 150, fuel: 100, eco: 0, avg: 3 };
+const band = `document.getElementById('20_band')`;
+const bandMove = `document.getElementById('band_move')`;
 
 async function main() {
     const browser = await chromium.launch();
     const layout = {};
-    const job = async (values, name, fn, black) => {
-        const p = await page(browser, values);
+    const job = async (mode, values, name, fn, black) => {
+        const p = await page(browser, mode, values);
         await p.evaluate(PREP);
         if (fn) await p.evaluate(fn);
         await shot(p, name, black);
         await p.close();
     };
-    // 1. static base: everything but the moving parts, black background
-    await job(ZERO, 'base', `__only((l)=>!__K.isDyn(l))`, true);
-    // 2. patches: static things painted above each moving part
-    for (const [name, id] of [['patch_band', 'band_fill'], ['patch_plate', 'plate_fill'], ['patch_oil', 'oil_fill'], ['patch_fuel', 'fuel_fill']])
-        await job(ZERO, name, `(()=>{const i=__lastIdx('${id}'); __only((l,k)=>k>i&&!__K.isDyn(l));})()`);
-    // band needle visibility: what is painted above the band needle (the plate)
-    await job(ZERO, 'above_needle_band', `(()=>{const i=__lastIdx('needle_band'); __only((l,k)=>k>i&&!__K.isDyn(l));})()`);
-    // 3. masks (white, full scale)
-    const whiteOnly = (sel) => `(()=>{const r=${sel}; __only((l)=>r.some(x=>x===l||x.contains(l)));
+    const whiteOnly = (sel) => `(()=>{const r=${sel}; __only((l)=>r.some(x=>__in(x,l)));
         r.forEach(x=>[x].concat(Array.from(x.querySelectorAll('*'))).forEach(e=>{ if(e.getAttribute('fill')&&e.getAttribute('fill')!=='none'){e.setAttribute('fill','#fff');} e.style.fillOpacity=''; e.setAttribute('fill-opacity','1'); e.removeAttribute('filter'); e.removeAttribute('opacity'); }));})()`;
-    await job(FULL, 'm_plate_fill', whiteOnly(`[document.getElementById('plate_fill')]`));
-    await job(FULL, 'm_band_fill', whiteOnly(`[document.getElementById('band_fill')]`));
-    await job(FULL, 'm_oil_fill', whiteOnly(`[document.getElementById('oil_fill')]`));
-    await job(FULL, 'm_fuel_fill', whiteOnly(`[document.getElementById('fuel_fill')]`));
-    await job(ZERO, 'm_plate_ticks', whiteOnly(`[document.getElementById('plate_ticks')]`));
-    // label glows and the hatch highlight, without their needle window (the shader applies it)
-    const unmasked = (sel) => `(()=>{const r=Array.from(document.querySelectorAll('${sel}')).filter(g=>getComputedStyle(g).opacity!=='0');
+    const unmasked = (sel) => `(()=>{const r=Array.from(document.querySelectorAll('${sel}')).filter(g=>getComputedStyle(g).opacity!=='0'&&!g.closest('[style*="opacity: 0"]'));
         r.forEach(g=>{g.removeAttribute('mask'); g.style.mixBlendMode='normal';}); __only((l)=>r.some(x=>x.contains(l)));})()`;
-    await job(ZERO, 'm_glow_plate', unmasked('.lbgP'));
-    await job(ZERO, 'm_glow_band', unmasked('.lbgB'));
-    await job(ZERO, 'm_hatch_hi', unmasked('g[mask="url(#mHatchHi)"]'));
-    // 4. needles at rest (value 0), own colours
-    const needle = (id) => `(()=>{const r=document.getElementById('${id}'); r.style.mixBlendMode='normal'; __only((l)=>r.contains(l));})()`;
-    await job(ZERO, 'needle_plate', needle('needle_plate'));
-    await job(ZERO, 'needle_band', needle('needle_band'));
-    // 5. text places and the glyphs of the readout fonts
+    const isolate = (expr) => `(()=>{const r=${expr}; r.forEach(x=>{x.style.opacity='1'; x.removeAttribute('transform');}); __only((l)=>r.some(x=>__in(x,l)));})()`;
+
+    for (const m of MODES) {
+        // 1. static sheet: everything but the band, the plate labels and the moving parts
+        await job(m, ZERO, 'base_' + m, `__only((l)=>!__K.isDyn(l)&&!__in(${band},l))`, true);
+        // 2. plate patch: static art painted above the plate fill (not the label sets)
+        await job(m, ZERO, 'patch_plate_' + m, `(()=>{const i=__lastIdx(document.getElementById('plate_fill')); __only((l,k)=>k>i&&!__K.isDyn(l));})()`);
+        // 3. the band in pieces, at rest: under its fill, over its fill, its label set and that set's glow, its needle
+        await job(m, ZERO, 'bandU_' + m, `(()=>{const i=__firstIdx(document.getElementById('band_fill')); __only((l,k)=>k<i&&__in(${bandMove},l)&&!__K.isDyn(l));})()`);
+        await job(m, ZERO, 'bandO_' + m, `(()=>{const i=__lastIdx(document.getElementById('band_fill')); __only((l,k)=>k>i&&__in(${bandMove},l)&&!__K.isDyn(l));})()`);
+        await job(m, ZERO, 'bandL_' + m, isolate(`[G.LS.band[ROLES['${m}'][1]]]`));
+        await job(m, ZERO, 'bandLg_' + m, unmasked('.lbgB'));
+        await job(m, ZERO, 'needle_band_' + m, `(()=>{const r=document.getElementById('needle_band'); r.style.mixBlendMode='normal'; __only((l)=>r.contains(l));})()`);
+    }
+    // shared: plate label sets (speed in comfort/eco, rpm in sport) and their glows
+    await job('comfort', ZERO, 'plateL_spd', isolate(`[G.LS.plate.spd]`));
+    await job('sport', ZERO, 'plateL_rpm', isolate(`[G.LS.plate.rpm]`));
+    await job('comfort', ZERO, 'plateLg_spd', unmasked('.lbgP'));
+    await job('sport', ZERO, 'plateLg_rpm', unmasked('.lbgP'));
+    // what covers the band where it sits (the plate and the rest painted after the band), and the band's trim line
+    await job('comfort', ZERO, 'above_band', `(()=>{const i=__lastIdx(${band}); __only((l,k)=>k>i&&!__K.isDyn(l));})()`);
+    await job('comfort', ZERO, 'm_band_trim', `(()=>{const r=document.createElementNS('http://www.w3.org/2000/svg','rect'); r.setAttribute('width',1920); r.setAttribute('height',720); r.setAttribute('fill','#fff'); r.setAttribute('clip-path','url(#cpBandTrim)'); document.getElementById('cl').appendChild(r); __only((l)=>l===r);})()`);
+    // masks (white, full scale)
+    await job('comfort', FULL, 'm_plate_fill', whiteOnly(`[document.getElementById('plate_fill')]`));
+    await job('comfort', FULL, 'm_band_fill', whiteOnly(`[document.getElementById('band_fill')]`));
+    await job('comfort', FULL, 'm_oil_fill', whiteOnly(`[document.getElementById('oil_fill')]`));
+    await job('comfort', FULL, 'm_fuel_fill', whiteOnly(`[document.getElementById('fuel_fill')]`));
+    await job('comfort', ZERO, 'm_plate_ticks', whiteOnly(`[document.getElementById('plate_ticks')]`));
+    await job('comfort', ZERO, 'm_hatch_hi', unmasked('g[mask="url(#mHatchHi)"]'));
+    for (const [name, id] of [['patch_oil', 'oil_fill'], ['patch_fuel', 'fuel_fill']])
+        await job('comfort', ZERO, name, `(()=>{const i=__lastIdx(document.getElementById('${id}')); __only((l,k)=>k>i&&!__K.isDyn(l));})()`);
+    await job('comfort', ZERO, 'needle_plate', `(()=>{const r=document.getElementById('needle_plate'); r.style.mixBlendMode='normal'; __only((l)=>r.contains(l));})()`);
+    // SPORT+ shift lights, every segment lit, with their glow (the app shows them up to the rpm's segment)
+    await job('sportp', { spd: 0, rpm: 6900, oil: 50, fuel: 0, eco: 0, avg: 3 }, 'ind_lit', `(()=>{const f=document.getElementById('ind_fill'); const r=[f].concat(Array.from(document.querySelectorAll('[data-ind]')));
+        const ind=document.getElementById('sport_plus_rpm_ind'); ind.style.opacity='1'; f.removeAttribute('clip-path'); r.forEach(x=>{x.style.mixBlendMode='normal';}); __only((l)=>r.some(x=>__in(x,l)));})()`);
+    // text places and the glyphs of the readout fonts
     {
-        const p = await page(browser, ZERO);
+        const p = await page(browser, 'comfort', ZERO);
         Object.assign(layout, await p.evaluate(() => {
             const t = (id) => { const e = document.getElementById(id).querySelector('text'); const m = /translate\(([-\d.]+) ([-\d.]+)\)|matrix\(1 0 0 1 ([-\d.]+) ([-\d.]+)\)/.exec(e.getAttribute('transform'));
                 const cs = getComputedStyle(e);
