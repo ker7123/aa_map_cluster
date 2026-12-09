@@ -1,9 +1,9 @@
 {
   "id": "ker-cluster-preview",
   "kind": "tool",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "Cluster design preview (USB)",
-  "description": "Run-once tool. Shows cluster-preview*.png (1920x720) from the USB stick full screen on the cluster, 60 s each (up to 4), as the bottom layer: the AA map mirror draws on top of it and the stock warning lights stay above everything. Then removes it. Ends with a message in red on purpose; nothing stays installed.",
+  "description": "Run-once tool. Shows the bundled design (or cluster-preview*.png, 1920x720, from a USB stick if present) full screen on the cluster, 60 s each (up to 4), as the bottom layer: the AA map mirror draws on top of it and the stock warning lights stay above everything. Then removes it. Ends with a message in red on purpose; nothing stays installed.",
   "mguHmi": [
     "ID7"
   ],
@@ -20,6 +20,10 @@
   "files": [
     {
       "path": "preview.js",
+      "mode": "0644"
+    },
+    {
+      "path": "design.png",
       "mode": "0644"
     }
   ],

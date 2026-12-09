@@ -1,6 +1,6 @@
 'use strict';
 // ker-cluster-preview: show a still design image full screen on the cluster for a short while.
-// Reads cluster-preview*.png (1920x720, 8-bit RGB/RGBA) from the USB stick, shows each one for
+// Reads cluster-preview*.png (1920x720, 8-bit RGB/RGBA) from the USB stick, or the bundled design.png, shows each one for
 // SHOW_MS on cluster-render's panel layer (above the gauges, below the stock telltales), then
 // hides it and exits. The image is the bottom layer (class ambient), so the running AA map mirror
 // (class content) is drawn on top of it: the design and the live map together.
@@ -22,8 +22,7 @@ var imgs = [];
 mounts.forEach(function (mp) {
     try { fs.readdirSync(mp).filter(function (n) { return /^cluster-preview.*\.png$/i.test(n); }).sort().forEach(function (n) { imgs.push(path.join(mp, n)); }); } catch (e) {}
 });
-if (!mounts.length) done('PREVIEW: NO USB STICK FOUND. Put cluster-preview.png on a USB stick and plug it in.');
-if (!imgs.length) done('PREVIEW: no cluster-preview*.png in the USB root (' + mounts.join(', ') + ')');
+if (!imgs.length) imgs.push(path.join(__dirname, 'design.png'));
 imgs = imgs.slice(0, MAX_IMAGES);
 
 var frames = [];
