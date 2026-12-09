@@ -1,14 +1,28 @@
 {
   "id": "ker-cluster-preview",
   "kind": "tool",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Cluster design preview (USB)",
-  "description": "Run-once tool. Shows cluster-preview*.png (1920x720) from the USB stick full screen on the cluster, 30 s each (up to 4), above the gauges and below the stock warning lights, then removes it. Pauses the AA map mirror meanwhile. Ends with a message in red on purpose; nothing stays installed.",
-  "mguHmi": ["ID7"],
+  "description": "Run-once tool. Shows cluster-preview*.png (1920x720) from the USB stick full screen on the cluster, 60 s each (up to 4), as the bottom layer: the AA map mirror draws on top of it and the stock warning lights stay above everything. Then removes it. Ends with a message in red on purpose; nothing stays installed.",
+  "mguHmi": [
+    "ID7"
+  ],
   "uninstallable": true,
-  "requires": { "mgu-deploy": "0.7.0", "cluster-render": "0.2.0", "carplay-map": "0.4.0" },
-  "activate": ["node", "preview.js"],
-  "files": [ { "path": "preview.js", "mode": "0644" } ],
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "cluster-render": "0.2.0",
+    "carplay-map": "0.4.0"
+  },
+  "activate": [
+    "node",
+    "preview.js"
+  ],
+  "files": [
+    {
+      "path": "preview.js",
+      "mode": "0644"
+    }
+  ],
   "units": [],
   "restart": []
 }
