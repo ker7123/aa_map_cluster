@@ -19,6 +19,7 @@ class Emu {
         this.textProg = this._prog(TEXT_VS, TEXT_FS);
     }
     on(ev, fn) { this.handlers[ev] = fn; }
+removeListener(ev, fn) { if (this.handlers[ev] === fn) delete this.handlers[ev]; }
     connect() { setTimeout(() => this.handlers.ready && this.handlers.ready(), 0); }
     _prog(vs, fs) {
         const gl = this.gl, mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
@@ -47,7 +48,7 @@ class Emu {
     pixels(ref, rects, data) { const a = this.items.get(ref); a.tex = this._tex(a.o.w, a.o.h, a.o.format, data instanceof Uint8Array || (typeof HTMLImageElement !== 'undefined' && data instanceof HTMLImageElement) ? data : new Uint8Array(data)); return true; }
     updateTexture(ref, source) { const a = this.items.get(ref), gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, a.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); }
     effect(o) { const r = this.next++; this.items.set(r, { kind: 'effect', o: Object.assign({ klass: 'content', z: 0, x: 0, y: 0, w: 1920, h: 720, visible: true }, o),
-        prog: this._prog(VS, o.fs), uni: {}, binds: {}, anims: new Map(), nextAnim: 1, order: r }); return r; }
+        prog: this._prog(VS, o.fs), uni: {}, binds: {}, anims: new Map(), nextAnim: 1, order: r }); setTimeout(() => this.items.has(r) && this.handlers.layer && this.handlers.layer(r, 'shown'), 0); return r; }
     set(ref, o) { const l = this.items.get(ref); if (l) Object.assign(l.o, o); }
     uniform(ref, name, v) { const l = this.items.get(ref); if (l) l.uni[name] = v.slice(); }
     bind(ref, sampler, asset) { const l = this.items.get(ref); if (l) l.binds[sampler] = asset; }
@@ -57,6 +58,12 @@ class Emu {
         const keys = o.keys.split(' ').map((k) => { const p = k.split(':'); return [+p[0], p[1].split(',').map(Number)]; });
         l.anims.set(anim, { name: o.name, keys: keys, t0: performance.now(), loop: !!o.loop });
         return anim;
+    }
+stop(ref, anim) {
+        const l = this.items.get(ref);
+        if (!l) return;
+        if (anim) l.anims.delete(anim);
+        else l.anims.clear();
     }
     // text (PROTOCOL.md "Text")
     font(o) { const r = this.next++; this.items.set(r, { kind: 'font', o: o, tex: this._tex(o.w, o.h, 'r8', o.pixels),

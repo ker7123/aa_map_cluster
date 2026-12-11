@@ -42,6 +42,14 @@
 
     const FS_PROBE = HEAD + 'uniform sampler2D u_a;\nuniform sampler2D u_b;\nuniform sampler2D u_c;\nuniform float u_k;\nvoid main(){ gl_FragColor = (texture2D(u_a, v_uv) + texture2D(u_b, v_uv) + texture2D(u_c, v_uv)) * u_k; }\n';
     const FS_SHEET = HEAD + 'uniform sampler2D u_tex;\nuniform float u_alpha;\nvoid main(){ vec4 c = texture2D(u_tex, v_uv); gl_FragColor = vec4(c.rgb, c.a*u_alpha); }\n';
+    function fsLeft(K) {
+        return HEAD + 'uniform sampler2D u_tex;\nuniform vec2 u_size;\nuniform vec2 u_org;\nuniform vec4 u_rest;\nuniform vec4 u_clip;\nuniform float u_shift;\nuniform float u_alpha;\n' +
+            inBox +
+            'void main(){\n vec2 p = v_uv*u_size;\n vec2 sp = p + u_org;\n float s = sp.x + ' + f(K) + '*sp.y;\n' +
+            ' float cl = smoothstep(u_clip.x - 1.0, u_clip.x + 1.0, s) * (1.0 - smoothstep(u_clip.y - 1.0, u_clip.y + 1.0, s)) * smoothstep(u_clip.z - 1.0, u_clip.z + 1.0, sp.y) * (1.0 - smoothstep(u_clip.w - 1.0, u_clip.w + 1.0, sp.y));\n' +
+            ' vec2 q = p - vec2(u_shift, 0.0);\n vec2 r = (q - u_rest.xy) / u_rest.zw;\n float ok = inbox(r);\n' +
+            ' vec4 c = texture2D(u_tex, clamp(r, 0.002, 0.998));\n gl_FragColor = vec4(c.rgb, c.a * ok * cl * u_alpha);\n}\n';
+    }
 
     function fsWindow(W, K) {
         return HEAD + 'uniform vec2 u_size;\nvoid main(){\n vec2 p = v_uv*u_size;\n float c = ' + f(W.c) + ', k = ' + f(K) + ';\n' +
@@ -55,18 +63,25 @@
         return HEAD + 'uniform sampler2D u_patch;\nuniform sampler2D u_mask;\nuniform sampler2D u_needle;\nuniform sampler2D u_labels;\n' +
             'uniform vec2 u_size;\nuniform vec4 u_cell;\nuniform vec4 u_nrest;\nuniform vec4 u_lrect;\nuniform float u_ny;\nuniform float u_lset;\nuniform float u_lx;\nuniform float u_la;\n' +
             GRAD + OVER + inBox +
+            'vec4 pglow(vec2 r){ float ok = inbox(r); r.x = clamp(r.x, 0.002, 0.998); vec4 c = texture2D(u_labels, vec2((r.x + 2.0 + u_lset) * 0.25, r.y)); return vec4(c.rgb * c.a * ok, c.a * ok); }\n' +
             'void main(){\n vec2 p = v_uv*u_size;\n vec4 m = texture2D(u_mask, v_uv);\n' +
             ' float y0 = ' + f(g.y0 - r[1]) + ', cap = ' + f(g.cap - r[1]) + ', k = ' + f(K) + ';\n' +
             ' float below = clamp(p.y - u_ny + 0.5, 0.0, 1.0);\n float d = abs(p.y - u_ny);\n' +
             ' vec3 col = vec3(0.0); float a = 0.0;\n' +
             ' over(col, a, ' + v3(g.hatch) + ', m.r * clamp(1.0 - d/' + f(g.hatchR) + ', 0.0, 1.0));\n' +
             ' vec4 gc = grad(clamp((y0 - p.y) / max(y0 - min(u_ny, cap), 1.0), 0.0, 1.0));\n over(col, a, gc.rgb, gc.a * m.a * below);\n' +
-            ' vec4 pc = texture2D(u_patch, v_uv);\n over(col, a, pc.rgb, pc.a);\n' +
-            ' vec2 rl = (p - vec2(u_lx, 0.0) - u_lrect.xy) / u_lrect.zw;\n float il = inbox(rl) * u_la;\n rl.x = clamp(rl.x, 0.002, 0.998);\n' +
+            ' vec4 pc = texture2D(u_patch, v_uv);\n float pS = (p.x + ' + f(r[0]) + ') + k * (p.y + ' + f(r[1]) + ');\n over(col, a, pc.rgb, pc.a * smoothstep(1578.7, 1580.7, pS));\n' +
+            ' float pStep = ' + f(g.step) + ', pIdx = clamp(floor((y0 - p.y) / pStep + 0.5), 0.0, 8.0);\n' +
+            ' float pCy = y0 - pIdx * pStep, pCx = u_lrect.x + (u_lrect.z - k * 7.0 * pStep) * 0.5 - k * (pCy - y0);\n' +
+            ' float pGw = clamp(1.0 - abs(pCy - u_ny)/' + f(g.glowR) + ', 0.0, 1.0), pSc = 1.0 + 0.4 * pGw;\n' +
+            ' vec2 pPiv = vec2(pCx + u_lx, pCy), pSp = pPiv + (p - pPiv) / pSc;\n' +
+            ' vec2 rl = (pSp - vec2(u_lx, 0.0) - u_lrect.xy) / u_lrect.zw;\n float il = inbox(rl) * u_la;\n rl.x = clamp(rl.x, 0.002, 0.998);\n' +
             ' vec4 lc = texture2D(u_labels, vec2((rl.x + u_lset) * 0.25, rl.y));\n over(col, a, lc.rgb, lc.a * il);\n' +
             ' over(col, a, vec3(0.0), m.g * below);\n' +
-            ' vec4 lg = texture2D(u_labels, vec2((rl.x + 2.0 + u_lset) * 0.25, rl.y));\n' +
-            ' col += lg.rgb * lg.a * il * clamp(1.0 - d/' + f(g.glowR) + ', 0.0, 1.0);\n' +
+            ' vec4 lg = pglow(rl); vec2 gd1 = vec2(0.028, 0.016), gd2 = vec2(0.056, 0.032);\n' +
+            ' vec3 lh1 = (pglow(rl + gd1).rgb + pglow(rl - gd1).rgb + pglow(rl + vec2(gd1.x, -gd1.y)).rgb + pglow(rl + vec2(-gd1.x, gd1.y)).rgb) * 0.25;\n' +
+            ' vec3 lh2 = (pglow(rl + vec2(gd2.x, 0.0)).rgb + pglow(rl - vec2(gd2.x, 0.0)).rgb + pglow(rl + vec2(0.0, gd2.y)).rgb + pglow(rl - vec2(0.0, gd2.y)).rgb) * 0.25;\n' +
+            ' col += (lg.rgb + lh1 * 0.75 + lh2 * 0.45) * u_la * pGw;\n' +
             ' float dy = u_ny - y0;\n vec2 q = (p - vec2(-k*dy, dy) - u_nrest.xy) / u_nrest.zw;\n' +
             ' if (inbox(q) > 0.5) { vec4 n = texture2D(u_needle, u_cell.xy + q*u_cell.zw); over(col, a, n.rgb, n.a); }\n' +
             ' gl_FragColor = vec4(col, a);\n}\n';
@@ -80,6 +95,7 @@
             'uniform vec2 u_size;\nuniform vec4 u_rest;\nuniform vec4 u_cell;\nuniform vec4 u_nrest;\nuniform vec3 u_glow;\n' +
             'uniform float u_ny;\nuniform float u_shift;\nuniform float u_lx;\nuniform float u_la;\n' + GRAD + OVER + inBox +
             'vec4 part(vec2 r, float i){ float ok = inbox(r); r.x = clamp(r.x, 0.002, 0.998); vec4 c = texture2D(u_band, vec2((r.x + i) * 0.25, r.y)); c.a *= ok; return c; }\n' +
+            'vec3 bglow(vec2 r){ vec4 g = part(r, 3.0); return g.rgb * g.a; }\n' +
             'void main(){\n vec2 p = v_uv*u_size;\n vec4 m = texture2D(u_mask, v_uv);\n vec2 q = p - vec2(u_shift, 0.0);\n' +
             ' float y0 = ' + f(g.y0 - r[1]) + ', cap = ' + f(g.cap - r[1]) + ', k = ' + f(K) + ';\n' +
             ' float below = clamp(q.y - u_ny + 0.5, 0.0, 1.0);\n float d = abs(p.y - u_ny);\n' +
@@ -91,8 +107,15 @@
             ' float dy = u_ny - y0;\n vec2 n = (q - vec2(-k*dy, dy) - u_nrest.xy) / u_nrest.zw;\n' +
             ' if (inbox(n) > 0.5) { vec4 nc = texture2D(u_needle, u_cell.xy + n*u_cell.zw); over(col, a, nc.rgb, nc.a); }\n' +
             ' col *= m.g; a *= m.g;\n' +
-            ' vec2 rl = (p - vec2(u_lx, 0.0) - u_rest.xy) / u_rest.zw;\n c = part(rl, 2.0); over(col, a, c.rgb, c.a * u_la);\n' +
-            ' c = part(rl, 3.0); col += c.rgb * c.a * u_la * clamp(1.0 - d/' + f(g.glowR) + ', 0.0, 1.0);\n' +
+            ' float bStep = ' + f(g.step) + ', bIdx = clamp(floor((y0 - p.y) / bStep + 0.5), 0.0, 8.0);\n' +
+            ' float bCy = y0 - bIdx * bStep, bLx = u_rest.x + (u_rest.z - 36.0 - k * 7.0 * bStep) - k * (bCy - y0);\n' +
+            ' float bGw = clamp(1.0 - abs(bCy - u_ny)/' + f(g.glowR) + ', 0.0, 1.0), bSc = 1.0 + 0.4 * bGw;\n' +
+            ' vec2 bPiv = vec2(bLx + u_lx, bCy), bSp = bPiv + (p - bPiv) / bSc;\n' +
+            ' vec2 rl = (bSp - vec2(u_lx, 0.0) - u_rest.xy) / u_rest.zw;\n c = part(rl, 2.0); over(col, a, c.rgb, c.a * u_la);\n' +
+            ' vec3 b0 = bglow(rl); vec2 bd1 = vec2(0.022, 0.015), bd2 = vec2(0.044, 0.030);\n' +
+            ' vec3 bh1 = (bglow(rl + bd1) + bglow(rl - bd1) + bglow(rl + vec2(bd1.x, -bd1.y)) + bglow(rl + vec2(-bd1.x, bd1.y))) * 0.25;\n' +
+            ' vec3 bh2 = (bglow(rl + vec2(bd2.x, 0.0)) + bglow(rl - vec2(bd2.x, 0.0)) + bglow(rl + vec2(0.0, bd2.y)) + bglow(rl - vec2(0.0, bd2.y))) * 0.25;\n' +
+            ' col += (b0 + bh1 * 0.75 + bh2 * 0.45) * u_la * bGw;\n' +
             ' gl_FragColor = vec4(col, a) * m.a;\n}\n';
     }
 
@@ -114,7 +137,7 @@
 
     /* One value -> the uniform the renderer animates. Sends at most every MIN_MS; each send moves from where it is now
      * to the new value over about the time since the last one. hold: a mode change animates it (keys()) meanwhile. */
-    const MIN_MS = 66, MAX_MS = 260;
+    const MIN_MS = 20, MAX_MS = 260;
     class Mover {
         constructor(cr, ref, name, start) {
             this.cr = cr; this.ref = ref; this.name = name;
@@ -138,11 +161,11 @@
         // showed only its steps (the renderer's animations of it never seen), so it no longer depends on them.
         keys(k, interp, now) {
             this.hold = true;
-            if (this.anim) { this.cr.stop(this.ref, this.anim); this.anim = 0; }
+            if (this.anim) { this.cr.stop && this.cr.stop(this.ref, this.anim); this.anim = 0; }
             if (this.timer) { clearTimeout(this.timer); this.timer = null; }
             this.track = { k: k, ease: interp !== 'linear', t0: now };
             this.from = k[k.length - 1][1]; this.to = this.from; this.t0 = now; this.dur = 1;
-            this.cr.uniform(this.ref, this.name, [k[0][1]]);
+            this.sent = k[0][1]; this.cr.uniform(this.ref, this.name, [k[0][1]]);
             Mover.tracks.add(this);
             if (!Mover.tick) Mover.tick = setInterval(Mover.frame, FRAME);
         }
@@ -160,13 +183,13 @@
         }
         release(now) { this.hold = false; this.last = 0; if (this.track) { this.track = null; Mover.tracks.delete(this); } this.set(this.want, now); }
     }
-    const FRAME = 33;
+    const FRAME = 25;
     Mover.tracks = new Set(); Mover.tick = null;
     Mover.frame = function () {
         const now = Date.now();
         Mover.tracks.forEach((mv) => {
             const t = now - mv.track.t0, end = mv.track.k[mv.track.k.length - 1][0];
-            mv.cr.uniform(mv.ref, mv.name, [mv.trackAt(t)]);
+            const v = mv.trackAt(t); if (mv.sent === undefined || Math.abs(v - mv.sent) > 1e-4) { mv.sent = v; mv.cr.uniform(mv.ref, mv.name, [v]); }
             if (t >= end) { mv.track = null; Mover.tracks.delete(mv); }
         });
         if (!Mover.tracks.size) { clearInterval(Mover.tick); Mover.tick = null; }
@@ -181,7 +204,7 @@
         const canAnimate = (opts && opts.canAnimate) || function () { return true; };
         const T = 'panel', K = L.K;
         const curves = cr.curves !== false;
-        const EASE = curves ? 'ease_in_out' : 'linear';
+        const EASE = 'ease_in_out';
         const asset = (name) => {
             const a = load(name);
             const ref = cr.asset({ target: T, format: a.format, w: a.w, h: a.h, sampling: 'bilinear' });
@@ -191,8 +214,8 @@
         };
         const shared = {};
         Object.keys(L.assets).forEach((n) => { shared[n] = asset(n); });
-        const modeSet = (m) => ({ m: m, base: asset('mode/' + m + '/base'), plate_patch: asset('mode/' + m + '/plate_patch'), band: asset('mode/' + m + '/band') });
-        const dropSet = (s) => { ['base', 'plate_patch', 'band'].forEach((k) => { if (s[k]) cr.drop(s[k]); }); };
+        const modeSet = (m) => ({ m: m, base: asset('mode/' + m + '/base'), left: L.modeAssets[m].left ? asset('mode/' + m + '/left') : 0, plate_patch: asset('mode/' + m + '/plate_patch'), band: asset('mode/' + m + '/band') });
+        const dropSet = (s) => { ['base', 'left', 'plate_patch', 'band'].forEach((k) => { if (s[k]) cr.drop(s[k]); }); };
 
         const refs = [];
         let visible = true;
@@ -214,6 +237,12 @@
         cr.uniform(baseLo, 'u_alpha', [1]);
         const baseHi = effect({ z: 11, fs: FS_SHEET }, { u_tex: cur.base });
         const hiA = new Mover(cr, baseHi, 'u_alpha', 0);
+        const LF = L.layers.left, lfr = LF ? LF.rect : null;
+        const leftLo = LF ? effect({ z: 12, x: lfr[0], y: lfr[1], w: lfr[2], h: lfr[3], fs: fsLeft(K) }, { u_tex: cur.left }) : 0;
+        const leftHi = LF ? effect({ z: 13, x: lfr[0], y: lfr[1], w: lfr[2], h: lfr[3], fs: fsLeft(K) }, { u_tex: cur.left }) : 0;
+        if (LF) [leftLo, leftHi].forEach((r) => { cr.uniform(r, 'u_size', [lfr[2], lfr[3]]); cr.uniform(r, 'u_org', [lfr[0], lfr[1]]); cr.uniform(r, 'u_rest', rel(LF.rest, lfr)); cr.uniform(r, 'u_clip', LF.clip); });
+        const loLx = leftLo ? new Mover(cr, leftLo, 'u_shift', 0) : null, loLa = leftLo ? new Mover(cr, leftLo, 'u_alpha', 1) : null;
+        const hiLx = leftHi ? new Mover(cr, leftHi, 'u_shift', 0) : null, hiLa = leftHi ? new Mover(cr, leftHi, 'u_alpha', 0) : null;
         let textAnim = 0;
 
         // band
@@ -302,7 +331,7 @@
         /* A mode change (design: template.html, 600 ms): fills and needles go to 0 and come back, the band slides under the
          * plate and comes back in the new colour, label sets that change slide out and in, the mode's picture fades over,
          * the mode name fades out and in. The new mode's pictures are sent first (PRE_MS), the old ones dropped after. */
-        const PRE_MS = 300, DUR = 600, MID = 300;
+        const PRE_MS = 300, DUR = 1000, MID = 500;
         let queued = null;
         // without animation: the old mode's pictures dropped first, then the new ones sent (band and plate blank meanwhile)
         function swap(to, tried) {
@@ -320,12 +349,12 @@
             setTimeout(() => {
                 cur = modeSet(to);
                 cr.bind(baseLo, 'u_tex', cur.base); cr.bind(baseHi, 'u_tex', cur.base);
-                hiA.keys([[0, 0]], 'linear', Date.now());
+                hiA.keys([[0, 0]], 'linear', Date.now()); loLx.keys([[0, 0]], 'linear', Date.now()); loLa.keys([[0, 1]], 'linear', Date.now()); hiLx.keys([[0, 0]], 'linear', Date.now()); hiLa.keys([[0, 1]], 'linear', Date.now());
                 cr.bind(band, 'u_band', cur.band); palette(Mt.pal);
                 cr.bind(plate, 'u_patch', cur.plate_patch); lset(to);
                 say('mode', Mt.name);
                 indA.want = Mt.ind ? 1 : 0; indSeg = -1; indBlink = -1;
-                [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA].forEach((mv) => { if (mv.hold) mv.release(Date.now()); });
+                [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA, loLx, loLa, hiLx, hiLa].forEach((mv) => { if (mv.hold) mv.release(Date.now()); });
                 indA.set(indA.want, Date.now());
                 push();
                 setTimeout(() => {   // the stand-ins go once the new pictures are bound; only then the next change
@@ -379,30 +408,38 @@
                 const now = Date.now(), Mf = L.modes[from], Mt = L.modes[to];
                 log('mode animation start after ' + (now - t0) + ' ms');
                 // fills and needles to 0 and back (the value then is where the new role's needle goes)
-                plateNy.keys([[0, plateNy.at(now)], [270, py0], [330, py0], [DUR, plateY(to)]], EASE, now);
-                bandNy.keys([[0, bandNy.at(now)], [270, by0], [330, by0], [DUR, bandY(to)]], EASE, now);
+                plateNy.keys([[0, plateNy.at(now)], [450, py0], [550, py0], [DUR, plateY(to)]], EASE, now);
+                bandNy.keys([[0, bandNy.at(now)], [450, by0], [550, by0], [DUR, bandY(to)]], EASE, now);
                 bandShift.keys([[0, 0], [MID, B.shift], [DUR, 0]], EASE, now);
-                if (Mf.plate !== Mt.plate) { plateLa.keys([[0, 1], [270, 0], [330, 0], [DUR, 1]], EASE, now); plateLx.keys([[0, 0], [270, P.slide], [330, P.slide], [DUR, 0]], EASE, now); }
-                if (Mf.band !== Mt.band) { bandLa.keys([[0, 1], [270, 0], [330, 0], [DUR, 1]], EASE, now); bandLx.keys([[0, 0], [270, B.slide], [330, B.slide], [DUR, 0]], EASE, now); }
-                if (Mf.ind && !Mt.ind) { indA.want = 0; indA.keys([[0, 1], [120, 1], [MID, 0]], 'linear', now); }
+                if (loLa) { loLa.keys([[0, 1], [450, 0]], EASE, now); loLx.keys([[0, 0], [450, 80]], EASE, now); }
+                if (Mf.plate !== Mt.plate) { plateLa.keys([[0, 1], [450, 0], [550, 0], [DUR, 1]], EASE, now); plateLx.keys([[0, 0], [450, P.slide], [550, P.slide], [DUR, 0]], EASE, now); }
+                if (Mf.band !== Mt.band) { bandLa.keys([[0, 1], [450, 0], [550, 0], [DUR, 1]], EASE, now); bandLx.keys([[0, 0], [450, B.slide], [550, B.slide], [DUR, 0]], EASE, now); }
+                if (Mf.ind && !Mt.ind) { indA.want = 0; indA.keys([[0, 1], [200, 1], [MID, 0]], EASE, now); }
                 if (texts.mode && texts.mode.ref) { const c = texts.mode.rgb.join(',');
-                    textAnim = cr.animate(texts.mode.ref, { property: 'uniform', name: 'u_color', anim: textAnim, keys: '0:' + c + ',1 210:' + c + ',1 ' + MID + ':' + c + ',0 390:' + c + ',1' }); }
+                    textAnim = cr.animate(texts.mode.ref, { property: 'uniform', name: 'u_color', anim: textAnim, keys: '0:' + c + ',1 350:' + c + ',1 ' + MID + ':' + c + ',0 650:' + c + ',1' }); }
                 setTimeout(() => {   // the middle: everything is at 0 and the band is under the plate
                     mode = to;
                     cr.bind(band, 'u_band', next.band); palette(Mt.pal);
                     cr.bind(plate, 'u_patch', next.plate_patch); lset(to);
                     cr.bind(baseHi, 'u_tex', next.base);
-                    hiA.keys([[0, 0], [240, 1]], 'linear', Date.now());
+                    if (leftHi && next.left) cr.bind(leftHi, 'u_tex', next.left);
+                    const tMid = Date.now();
+                    hiA.keys([[0, 0], [450, 1]], EASE, tMid);
+                    if (hiLa) { hiLa.keys([[0, 0], [50, 0], [480, 1]], EASE, tMid); hiLx.keys([[0, -80], [50, -80], [480, 0]], EASE, tMid); }
                     say('mode', Mt.name);
-                    if (Mt.ind) { indSeg = -1; indBlink = -1; indA.want = 1; indA.keys([[0, 0], [80, 0], [260, 1]], 'linear', Date.now()); }
+                    if (Mt.ind) { indSeg = -1; indBlink = -1; indA.want = 1; indA.keys([[0, 0], [130, 0], [430, 1]], EASE, Date.now()); }
                 }, MID);
                 setTimeout(() => {   // done: the lower sheet takes the new picture, the old mode's pictures go
                     const t = Date.now();
                     cr.bind(baseLo, 'u_tex', next.base);
+                    if (leftLo && next.left) cr.bind(leftLo, 'u_tex', next.left);
                     setTimeout(() => {
-                        hiA.keys([[0, 0]], 'linear', Date.now());
+                        const tEnd = Date.now();
+                        hiA.keys([[0, 0]], 'linear', tEnd);
+                        if (loLx) { loLx.keys([[0, 0]], 'linear', tEnd); loLa.keys([[0, 1]], 'linear', tEnd); }
+                        if (hiLx) { hiLx.keys([[0, 0]], 'linear', tEnd); hiLa.keys([[0, 0]], 'linear', tEnd); }
                         dropSet(cur); cur = next;
-                        [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA].forEach((mv) => { if (mv.hold) mv.release(Date.now()); });
+                        [plateNy, bandNy, bandShift, plateLx, plateLa, bandLx, bandLa, indA, loLx, loLa, hiLx, hiLa].forEach((mv) => { if (mv && mv.hold) mv.release(tEnd); });
                         busy = false; push();
                         if (queued) { const q = queued; queued = null; change(q); }
                     }, 150);
@@ -425,8 +462,8 @@
                 V.spd = Math.max(0, kmh || 0); push();
                 speedWant = String(Math.round(V.spd));
                 const now = Date.now();   // the number changes at most 5 times a second (as the stock cluster)
-                if (now - lastSpeedText >= 200) { lastSpeedText = now; say('speed', speedWant); }
-                else if (!speedTimer) speedTimer = setTimeout(() => { speedTimer = null; lastSpeedText = Date.now(); say('speed', speedWant); }, 200 - (now - lastSpeedText));
+                if (now - lastSpeedText >= 33) { lastSpeedText = now; say('speed', speedWant); }
+                else if (!speedTimer) speedTimer = setTimeout(() => { speedTimer = null; lastSpeedText = Date.now(); say('speed', speedWant); }, 33 - (now - lastSpeedText));
             },
             rpm(r) { V.rpm = Math.max(0, r || 0); push(); },
             eco(e) { V.eco = Math.max(0, e || 0); push(); },   // instant economy (km/L), the band in ECO PRO: no signal yet
