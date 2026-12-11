@@ -1,4 +1,4 @@
-// ker-someip-export 1.3.0: copies read-only diagnostics from the head unit to plugged-in USB sticks.
+// ker-someip-export 1.3.1: copies read-only diagnostics from the head unit to plugged-in USB sticks.
 // Runs once per install as the Store's "activate" hook (root, Node 8). Reads only; writes only to the stick.
 'use strict';
 var fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -11,7 +11,14 @@ var COPY = [
     ['/etc/os-release', 'os-release.txt'],
     ['/etc/version', 'etc-version.txt'],
     ['/etc/sw_version', 'etc-sw_version.txt'],
-    ['/etc/build', 'etc-build.txt']
+    ['/etc/build', 'etc-build.txt'],
+    ['/var/opt/ker-ambient/log/ambient.log', 'ambient-app/ambient.log'],
+    ['/var/opt/ker-ambient/log/ambient.log.1', 'ambient-app/ambient.log.1'],
+    ['/var/opt/ker-ambient/results.txt', 'ambient-app/results.txt'],
+    ['/var/opt/ker-ambient/config.json', 'ambient-app/config.json'],
+    ['/var/opt/ker-aa-map/mirror.log', 'aa-map-app/mirror.log'],
+    ['/var/opt/ker-aa-map/mirror.log.1', 'aa-map-app/mirror.log.1'],
+    ['/var/opt/ker-aa-map/user-region.json', 'aa-map-app/user-region.json']
 ];
 var MAX = 20 * 1024 * 1024;
 
@@ -44,7 +51,7 @@ function ls(dir, re) {
 }
 function diagnostics() {
     var out = [];
-    out.push('ker-someip-export 1.3.0, ' + new Date().toISOString());
+    out.push('ker-someip-export 1.3.1, ' + new Date().toISOString());
     out.push('/usr/lib/oap-mainapp (iDrive 7 MainApp): ' + exists('/usr/lib/oap-mainapp'));
     out.push('/usr/lib/oap-mainapp21 (iDrive 8 MainApp): ' + exists('/usr/lib/oap-mainapp21'));
     out.push('AVB / camera libraries in /usr/lib:\n  ' + ls('/usr/lib', /ias|avb|media_transport|camera|mfx|libva/i));

@@ -4,7 +4,7 @@
     {
       "id": "carplay-map",
       "kind": "tool",
-      "title": "CarPlay map \u2192 cluster",
+      "title": "CarPlay map → cluster",
       "version": "0.4.1",
       "path": "native/carplay-map",
       "mguHmi": [
@@ -36,7 +36,7 @@
       "id": "ker-someip-export",
       "kind": "tool",
       "title": "SOME/IP catalog -> USB",
-      "version": "1.3.0",
+      "version": "1.3.1",
       "path": "native/someip-export",
       "mguHmi": [
         "ID7"
@@ -79,7 +79,7 @@
     {
       "id": "ker_drive_log_usb",
       "kind": "app",
-      "title": "Drive log \u2192 USB",
+      "title": "Drive log → USB",
       "version": "0.2.0",
       "path": "app/ker_drive_log_usb",
       "build": "unit",
